@@ -30,7 +30,7 @@ SEC_DEFAULTS = {
     "trivy": True,
     # Pinned on purpose: never `latest`. In March 2026 the Trivy release pipeline was
     # compromised and malicious images were published (CVE-2026-33634). Bump deliberately.
-    "trivy_image": "aquasec/trivy:0.69.3",
+    "trivy_image": "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
     "trivy_fail_on": ["CRITICAL", "HIGH"],      # severities that block
     "trivy_ignore_unfixed": True,               # no fix available: reported, doesn't block
     "trivy_secrets_block": True,                # secrets in the code block

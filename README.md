@@ -9,7 +9,6 @@ No registry, no CI required. Works from your laptop or from GitHub Actions.
 
 [![CI](https://github.com/Anvid31/stackship/actions/workflows/ci.yml/badge.svg)](https://github.com/Anvid31/stackship/actions/workflows/ci.yml)
 [![E2E](https://github.com/Anvid31/stackship/actions/workflows/e2e.yml/badge.svg)](https://github.com/Anvid31/stackship/actions/workflows/e2e.yml)
-[![PyPI](https://img.shields.io/pypi/v/stackship)](https://pypi.org/project/stackship/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [Español](README.es.md)
@@ -58,7 +57,9 @@ curl -fsSL https://raw.githubusercontent.com/Anvid31/stackship/main/install.sh |
 ```
 
 Installs the CLI with `pipx` and the [agent skills](#agent-skills). Or just the
-CLI: `pipx install stackship`.
+CLI: `pipx install git+https://github.com/Anvid31/stackship`.
+
+> The `stackship` package on PyPI is an unrelated project.
 
 You need Python 3.9+, Docker with `docker compose`, and git (recommended).
 **Trivy and ZAP are not installed**: they run from their official Docker images.

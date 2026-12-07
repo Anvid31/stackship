@@ -3,7 +3,8 @@
 ## One-time setup
 
 1. **PyPI trusted publishing** — on pypi.org: *Your projects → Publishing → Add a
-   pending publisher*: owner `Anvid31`, repo `stackship`, workflow `release.yml`,
+   pending publisher*: project `stackship-portainer` (`stackship` is taken by an
+   unrelated project), owner `Anvid31`, repo `stackship`, workflow `release.yml`,
    environment `pypi`. No API token needed.
 2. GitHub → *Settings → Environments* → create `pypi`.
 3. GitHub → *Settings → Actions → General* → enable *Require actions to be pinned

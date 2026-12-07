@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "stackship"
+name = "stackship-portainer"  # "stackship" on PyPI is an unrelated project
 dynamic = ["version"]
 description = "Deploy docker-compose projects to Portainer CE behind a local Trivy + OWASP ZAP security gate."
 readme = "README.md"
