@@ -69,8 +69,12 @@ jobs:
       - name: deploy v2 and roll back
         working-directory: examples/demo-app
         run: |
+          v1=$(git rev-parse --short HEAD)
           git commit -q --allow-empty -m v2
-          stackship deploy --skip-security
+          # Server and local machine are the same host here, so v1 already holds port 8000
+          # and a second local smoke test cannot start: reuse the image and skip that phase.
+          docker tag "stackship-demo-web:$v1" "stackship-demo-web:$(git rev-parse --short HEAD)"
+          stackship deploy --skip-local --skip-security
           stackship status | tee status.txt
           grep -q "previous version" status.txt
           stackship rollback
