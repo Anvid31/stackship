@@ -1,0 +1,19 @@
+# Optional: build, smoke-test and scan every pull request without deploying.
+# Safe on public repos — no Portainer secrets are used.
+name: stackship scan
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Anvid31/stackship@v1
+        with:
+          command: scan

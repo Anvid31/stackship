@@ -1,0 +1,11 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: ${APP_NAME}
+    restart: unless-stopped
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped

@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
+
+## [1.0.0] - Unreleased
+
+First public release, based on the author's internal tool (3.1).
+
+### Added
+- `setup`, `init`, `plan`, `scan`, `deploy`, `status`, `rollback`.
+- Local security gate: Trivy (code, secrets, Dockerfile, images) and OWASP ZAP
+  (baseline/full + OpenAPI scan), with justified exceptions and per-version HTML reports.
+- Portainer TLS pinning by SHA-256 fingerprint; confirmation and dev-value refusal
+  for protected servers; `--allow-vulns` records reason and author.
+- Environment-only server configuration (`PORTAINER_URL`, …) for CI and containers.
+- GitHub Action `Anvid31/stackship@v1`, agent skills (`stackship-local`,
+  `stackship-actions`) with a Claude Code plugin manifest, one-command installer.
+- Unit tests, a fake-Portainer end-to-end test and a real Portainer CE E2E workflow.
+
+### Changed
+- CLI messages, reports and code in English.
+- Trivy image pinned to a known-good version instead of `latest`.

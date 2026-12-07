@@ -1,0 +1,130 @@
+name: stackship deploy
+description: Build, test and scan (Trivy + OWASP ZAP) a docker-compose project, then deploy it to Portainer CE — only if it passes.
+author: Juan David Mendoza Díaz (Anvid31)
+branding:
+  icon: anchor
+  color: blue
+
+inputs:
+  command:
+    description: "stackship command: deploy | scan | plan"
+    required: false
+    default: deploy
+  portainer-url:
+    description: Portainer URL, e.g. https://portainer.example.com:9443. Required for deploy.
+    required: false
+    default: ""
+  portainer-api-key:
+    description: Portainer access token. Pass it from a secret. Required for deploy.
+    required: false
+    default: ""
+  tls-fingerprint:
+    description: SHA-256 fingerprint of Portainer's certificate (self-signed certificates).
+    required: false
+    default: ""
+  endpoint-id:
+    description: Portainer environment ID. Only needed when Portainer has several.
+    required: false
+    default: ""
+  env:
+    description: Contents of .env.deploy (multi-line KEY=value). Pass it from a secret.
+    required: false
+    default: ""
+  project-dir:
+    description: Folder that contains the compose file.
+    required: false
+    default: "."
+  allow-vulns:
+    description: Deploy despite blocking findings. The value is the recorded reason. Use deliberately.
+    required: false
+    default: ""
+  auto-rollback:
+    description: Roll back automatically if the new version is unhealthy on the server ("true"/"false").
+    required: false
+    default: "false"
+  args:
+    description: Extra flags for stackship, e.g. "--no-zap" or "--full".
+    required: false
+    default: ""
+
+outputs:
+  report-dir:
+    description: Folder with the security reports of this run.
+    value: ${{ steps.run.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    # Third-party actions are pinned to commit SHAs at release time (docs/RELEASING.md).
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install stackship
+      shell: bash
+      run: python -m pip install --quiet "${{ github.action_path }}"
+
+    - name: Run stackship
+      id: run
+      shell: bash
+      working-directory: ${{ inputs.project-dir }}
+      env:
+        PORTAINER_URL: ${{ inputs.portainer-url }}
+        PORTAINER_API_KEY: ${{ inputs.portainer-api-key }}
+        PORTAINER_TLS_FINGERPRINT: ${{ inputs.tls-fingerprint }}
+        PORTAINER_ENDPOINT_ID: ${{ inputs.endpoint-id }}
+        STACKSHIP_ENV_CONTENT: ${{ inputs.env }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_ALLOW_VULNS: ${{ inputs.allow-vulns }}
+        INPUT_AUTO_ROLLBACK: ${{ inputs.auto-rollback }}
+        INPUT_ARGS: ${{ inputs.args }}
+      run: |
+        set -euo pipefail
+        case "$INPUT_COMMAND" in deploy|scan|plan) ;; *) echo "::error::command must be deploy, scan or plan"; exit 1 ;; esac
+        [ -n "$PORTAINER_URL" ] || unset PORTAINER_URL
+
+        # Files stackship creates must not mark the checkout as dirty (the version is the commit).
+        if git rev-parse --git-dir >/dev/null 2>&1; then
+          printf '.stackship/\n' >> "$(git rev-parse --git-path info/exclude)"
+        fi
+        if [ -n "$STACKSHIP_ENV_CONTENT" ]; then
+          # Outside the project: a `COPY . .` in the Dockerfile must not bake it into the image.
+          STACKSHIP_ENV_FILE="$(mktemp "$RUNNER_TEMP/stackship-env.XXXXXX")"  # mktemp creates it 0600
+          export STACKSHIP_ENV_FILE
+          trap 'rm -f "$STACKSHIP_ENV_FILE"' EXIT
+          printf '%s\n' "$STACKSHIP_ENV_CONTENT" > "$STACKSHIP_ENV_FILE"
+        fi
+        echo "report-dir=$(pwd)/.stackship/reports" >> "$GITHUB_OUTPUT"
+
+        args=("$INPUT_COMMAND")
+        if [ "$INPUT_COMMAND" = deploy ]; then
+          args+=(--yes)
+          [ "$INPUT_AUTO_ROLLBACK" = "true" ] && args+=(--auto-rollback)
+          [ -n "$INPUT_ALLOW_VULNS" ] && args+=(--allow-vulns "$INPUT_ALLOW_VULNS")
+        fi
+        # shellcheck disable=SC2206 # intentional word splitting of extra flags
+        [ -n "$INPUT_ARGS" ] && args+=($INPUT_ARGS)
+
+        status=0
+        stackship "${args[@]}" || status=$?
+        {
+          echo "### stackship ${INPUT_COMMAND}"
+          case "$status" in
+            0) echo "✅ Success" ;;
+            1) echo "❌ Blocked or failed before touching the server (see log)" ;;
+            2) echo "⚠️ Deployed, but the server is not healthy" ;;
+            3) echo "🛑 Security scan found blocking issues" ;;
+            *) echo "❌ Exit code $status" ;;
+          esac
+          echo "Security reports: download the **stackship-reports** artifact."
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"
+
+    - name: Upload security reports
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: stackship-reports
+        path: ${{ steps.run.outputs.report-dir }}
+        if-no-files-found: ignore
+        retention-days: 30

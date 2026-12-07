@@ -1,0 +1,91 @@
+# CLI reference
+
+This is the public interface that the **skills**, the **GitHub Action** and the
+**README** rely on. Any change here must be reflected in all three
+(`scripts/sync-skill-refs.sh` copies this file into each skill).
+
+## Commands
+
+| Command | What it does | Touches the server |
+|---|---|---|
+| `stackship setup` | Interactive: adds a Portainer server (URL, TLS pinning, confirmation, API key) to `~/.stackship/config.json`. Run once per machine and server. | reads only |
+| `stackship init` | Creates `stackship.json` with every default and adds `.stackship/` and `.env.deploy` to `.gitignore`. Never overwrites. | no |
+| `stackship plan` | Shows what was detected (built/external images, ports, profiles, warnings), where each variable comes from, and the exact stack that would be sent. | no |
+| `stackship scan` | Trivy (code) → build → Trivy (images) → local smoke test → ZAP. Writes the report. | no |
+| `stackship` / `stackship deploy` | Everything in `scan`, then uploads the images and creates/updates the stack, checks it on the server and prunes old versions. | yes |
+| `stackship status` | Current and previous version, security result, containers, versions available on the server. | reads only |
+| `stackship rollback [VERSION]` | Redeploys the previous version (or `VERSION`) without uploading anything. | yes |
+
+## Flags
+
+Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
+(server from `setup`), `-y/--yes` (skip the confirmation prompt).
+`plan`, `scan`, `init` accept `-C DIR`.
+
+| Flag | Commands | Meaning |
+|---|---|---|
+| `--tag VERSION` | deploy, scan | Explicit version. Default: short git commit (`-dirty-<date>` if there are uncommitted changes). |
+| `--allow-vulns "REASON"` | deploy | Deploy despite blocking findings. Reason + author (git email or `GITHUB_ACTOR`) go to the report and to the stack's `DEPLOY_SCAN` variable. |
+| `--skip-security` | deploy | No Trivy or ZAP (recorded as `disabled`). |
+| `--no-trivy` / `--no-zap` | deploy, scan | Skip one tool. |
+| `--full` | deploy, scan | ZAP active scan instead of baseline. |
+| `--skip-local` | deploy | Don't build or start locally (Trivy still runs; ZAP can't). |
+| `--keep-local` | deploy, scan | Leave the local containers running. |
+| `--auto-rollback` | deploy | If the new version is unhealthy on the server, go back automatically. |
+| `--env-override` | deploy | `.env.deploy` replaces variables already set on the server. |
+
+## Servers
+
+Resolution order:
+
+1. `-t NAME` → that server from `~/.stackship/config.json`.
+2. `PORTAINER_URL` set → a server defined only by environment variables (CI).
+3. The default server from `setup`.
+
+| Environment variable | Meaning |
+|---|---|
+| `PORTAINER_URL` | Portainer URL (enables the environment-only server). |
+| `PORTAINER_API_KEY` | API key for any server. `PORTAINER_API_KEY_<NAME>` overrides it for one server (`prod-eu` → `PORTAINER_API_KEY_PROD_EU`). |
+| `PORTAINER_TLS_FINGERPRINT` | Pinned SHA-256 of the certificate (`AB:CD:…` or plain hex). |
+| `PORTAINER_ENDPOINT_ID` | Portainer environment ID, when there are several. |
+| `PORTAINER_VERIFY_TLS` | `true` to validate against the system CAs even if a fingerprint is set. Without a fingerprint the CAs are always used. |
+| `STACKSHIP_ENV_FILE` | Path that replaces `env_deploy_file` (the action uses it to keep secrets out of the build context). |
+
+## Project files
+
+| File | Purpose | Commit it? |
+|---|---|---|
+| `stackship.json` | Project settings (optional; see below). | yes |
+| `.env.deploy` | Real values for the server's stack variables. List it in `.dockerignore` if a Dockerfile does `COPY . .`. | **no** |
+| `.trivyignore` | Accepted CVEs, each with a justification comment. | yes |
+| `.zap/rules.tsv` | `pluginid<TAB>IGNORE\|INFO\|WARN\|FAIL<TAB>(justification)` | yes |
+| `.stackship/` | Work folder: reports per version, last image package. | **no** |
+
+`stackship.json` keys: `stack_name`, `compose_file`, `target`, `skip_services`,
+`ship_images` (`auto`/`always`/`never`), `health_paths` (`{"service": "/health"}`),
+`health_timeout`, `bind_mounts` (`volume`/`keep`/`error`), `keep_versions`,
+`env_deploy_file`, `require_clean_git`, `security` (`trivy_image`, `trivy_fail_on`,
+`trivy_ignore_unfixed`, `trivy_secrets_block`, `trivy_misconfig_block`, `skip_paths`,
+`zap_image`, `zap_fail_on`, `zap_mode`, `zap_minutes`, `zap_ajax_spider`,
+`zap_targets`, `zap_api_specs`, `zap_timeout_minutes`). `stackship init` writes
+them all with their defaults.
+
+Stack variable precedence: value already on the server → `.env.deploy` → shell
+environment (for variables also defined locally) → local `.env` / `env_file` values (flagged `[!]`; refused on servers
+with confirmation).
+
+## Default security policy
+
+- **Blocks:** CRITICAL/HIGH vulnerabilities **with a fix available**, secrets in
+  the code, ZAP **High** alerts, and any tool that could not run.
+- **Warns:** unfixed vulnerabilities, Medium/Low, Dockerfile misconfigurations.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Error or blocked (security, compose, variables, config) — **the server was not touched** |
+| `2` | Deployed, but the new version is not healthy on the server (rolled back if `--auto-rollback`) |
+| `3` | `scan` only: blocking findings or a tool that could not run |
+| `130` | Cancelled (Ctrl+C) |

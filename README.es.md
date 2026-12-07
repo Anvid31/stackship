@@ -1,0 +1,80 @@
+<div align="center">
+
+# 🚢 stackship
+
+**Despliega cualquier proyecto docker-compose en Portainer CE, solo si pasa un control de seguridad local.**
+
+Construye, prueba, escanea con Trivy y OWASP ZAP y despliega por la API de Portainer.
+No necesita registro de imágenes ni CI. Funciona desde tu equipo o desde GitHub Actions.
+
+[English](README.md)
+
+</div>
+
+```
+EN TU MÁQUINA (o en el runner de CI)                                         EN EL SERVIDOR
+Trivy código → build → Trivy imágenes → up → smoke test → ZAP → down  ──▶  Portainer: imágenes + stack
+                     (si algo bloquea, se detiene aquí y no se sube nada)
+```
+
+## Por qué
+
+Casi todas las herramientas para desplegar en Portainer suponen un pipeline de CI,
+un registro de imágenes y un Portainer accesible desde internet. Muchos equipos no
+tienen nada de eso: un servidor on-premise, una red privada, a veces sin CI
+permitido, y una rutina manual de `docker save`, subir `.tar` y pegar YAML en la
+interfaz. stackship convierte esa rutina en un comando y agrega los controles que
+un despliegue manual suele saltarse.
+
+- **Lee tu compose tal como está**, sin plantillas, y avisa antes de desplegar lo
+  que no funcionaría en el servidor (archivos montados, rutas de WSL, `configs: file:`).
+- **Control de seguridad local:** Trivy (código, secretos, Dockerfile, imágenes) y
+  ZAP (la app corriendo y su OpenAPI). Bloquea CVE CRITICAL/HIGH con parche,
+  secretos y alertas High.
+- **Sin registro:** las imágenes van directo al Docker de Portainer.
+- **Versiones reales** con el commit de git, verificación en el servidor, rollback
+  en un comando (o automático) y limpieza de versiones viejas.
+- **Evidencia:** informe HTML por versión y el resultado guardado en el propio
+  stack, incluyendo quién autorizó saltarse el control y por qué.
+- **Seguro por defecto:** certificado de Portainer fijado por huella SHA-256,
+  confirmación escrita para producción y rechazo de valores de desarrollo.
+
+## Instalación
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Anvid31/stackship/main/install.sh | bash
+```
+
+Requisitos: Python 3.9+, Docker con `docker compose` y git (recomendado). No hay
+que instalar Trivy ni ZAP: corren desde sus imágenes oficiales de Docker.
+
+## Uso rápido
+
+```bash
+stackship setup        # una vez por máquina: URL de Portainer, huella TLS, API key
+cd mi-proyecto
+stackship plan         # qué detectó y el stack exacto que enviaría; no toca nada
+stackship scan         # build + smoke test + Trivy + ZAP, sin desplegar
+stackship              # todo lo anterior y, si pasa, despliega
+stackship status       # versión actual y anterior, seguridad, contenedores
+stackship rollback     # vuelve a la versión anterior
+```
+
+En GitHub Actions: `uses: Anvid31/stackship@v1` (ver [ejemplos](examples/workflows/)).
+Los comandos, las opciones, la política de seguridad y las excepciones justificadas
+(`.trivyignore`, `.zap/rules.tsv`) están en el [README en inglés](README.md) y en la
+[referencia de la CLI](docs/CLI-CONTRACT.md).
+
+## Skills para agentes de IA
+
+Dos skills, `stackship-local` y `stackship-actions`, guían a un agente para
+configurar todo e interpretar los resultados. En Claude Code:
+
+```
+/plugin marketplace add Anvid31/stackship
+/plugin install stackship@stackship
+```
+
+## Licencia
+
+[MIT](LICENSE) © Juan David Mendoza Díaz

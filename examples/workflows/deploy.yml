@@ -1,0 +1,34 @@
+# Copy to .github/workflows/deploy.yml in your project.
+name: Deploy to Portainer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stackship-${{ github.ref }}
+  cancel-in-progress: false   # never interrupt a deploy halfway
+
+jobs:
+  deploy:
+    # Portainer on a private network? Use a self-hosted runner inside it:
+    # runs-on: [self-hosted, stackship]
+    runs-on: ubuntu-latest
+    environment: production   # optional: add required reviewers in Settings → Environments
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Anvid31/stackship@v1
+        with:
+          portainer-url: ${{ secrets.PORTAINER_URL }}
+          portainer-api-key: ${{ secrets.PORTAINER_API_KEY }}
+          tls-fingerprint: ${{ secrets.PORTAINER_TLS_FINGERPRINT }}
+          env: ${{ secrets.STACKSHIP_ENV }}
+          auto-rollback: "true"
+          # project-dir: deploy/
+          # args: --no-zap

@@ -1,0 +1,14 @@
+{
+  "name": "stackship",
+  "owner": {
+    "name": "Juan David Mendoza Díaz",
+    "url": "https://github.com/Anvid31"
+  },
+  "plugins": [
+    {
+      "name": "stackship",
+      "source": "./",
+      "description": "Skills to set up stackship locally or in GitHub Actions and deploy to Portainer CE behind a security gate."
+    }
+  ]
+}

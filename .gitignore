@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# stackship runtime
+.stackship/
+.env.deploy
+.env
+*.tar
+
+# Local-only scrub patterns (never commit)
+.scrub-patterns
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

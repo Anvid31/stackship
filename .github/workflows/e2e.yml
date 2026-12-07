@@ -1,0 +1,85 @@
+# End-to-end: a real Portainer CE on the runner, real Docker, Trivy and ZAP.
+# Deploys examples/demo-app with stackship, then checks status and rollback.
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+
+      - name: Start Portainer CE
+        run: |
+          docker run -d --name portainer -p 9443:9443 \
+            -v /var/run/docker.sock:/var/run/docker.sock portainer/portainer-ce:lts
+          for i in $(seq 1 30); do curl -ksf https://localhost:9443/api/system/status && break; sleep 2; done
+
+      - name: Create admin, API token and local environment
+        run: |
+          set -euo pipefail
+          P=https://localhost:9443/api
+          PASS="e2e-$(openssl rand -hex 12)"
+          curl -ksf -X POST "$P/users/admin/init" -H 'Content-Type: application/json' \
+            -d "{\"Username\":\"admin\",\"Password\":\"$PASS\"}" >/dev/null
+          JWT=$(curl -ksf -X POST "$P/auth" -H 'Content-Type: application/json' \
+            -d "{\"Username\":\"admin\",\"Password\":\"$PASS\"}" | jq -r .jwt)
+          curl -ksf -X POST "$P/endpoints" -H "Authorization: Bearer $JWT" \
+            -F Name=local -F EndpointCreationType=1 >/dev/null
+          KEY=$(curl -ksf -X POST "$P/users/1/tokens" -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
+            -d "{\"description\":\"e2e\",\"password\":\"$PASS\"}" | jq -r .rawAPIKey)
+          echo "::add-mask::$KEY"
+          FP=$(openssl s_client -connect localhost:9443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)
+          {
+            echo "PORTAINER_URL=https://127.0.0.1:9443"
+            echo "PORTAINER_API_KEY=$KEY"
+            echo "PORTAINER_TLS_FINGERPRINT=$FP"
+          } >> "$GITHUB_ENV"
+
+      - name: Prepare demo project
+        working-directory: examples/demo-app
+        run: |
+          cp .env.deploy.example .env.deploy
+          git config --global user.email e2e@example.com && git config --global user.name e2e
+          git init -q && printf '.stackship/\n.env.deploy\n' > .gitignore && git add . && git commit -qm v1
+
+      - name: plan
+        run: stackship plan -C examples/demo-app
+
+      # New CVEs in the public base image must not make this test flaky, so findings are
+      # allowed here — but every tool must have actually run (no ERROR rows in the report).
+      - name: deploy v1 (Trivy + smoke test + ZAP + upload)
+        run: |
+          stackship deploy -C examples/demo-app --allow-vulns "e2e: base-image CVEs are not under test"
+          ! grep -R --include=summary.html -q '>ERROR<' examples/demo-app/.stackship/reports/
+
+      - name: deploy v2 and roll back
+        working-directory: examples/demo-app
+        run: |
+          git commit -q --allow-empty -m v2
+          stackship deploy --skip-security
+          stackship status | tee status.txt
+          grep -q "previous version" status.txt
+          stackship rollback
+          curl -sf http://127.0.0.1:8000/health
+
+      - name: Security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-reports
+          path: examples/demo-app/.stackship/reports/
+          if-no-files-found: ignore

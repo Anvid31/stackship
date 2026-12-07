@@ -1,0 +1,13 @@
+{
+  "name": "stackship",
+  "version": "0.0.0",
+  "description": "Deploy docker-compose projects to Portainer CE with local Trivy + OWASP ZAP security gates — from your machine or from GitHub Actions.",
+  "author": {
+    "name": "Juan David Mendoza Díaz",
+    "url": "https://github.com/Anvid31"
+  },
+  "homepage": "https://github.com/Anvid31/stackship",
+  "repository": "https://github.com/Anvid31/stackship",
+  "license": "MIT",
+  "keywords": ["portainer", "docker-compose", "devops", "devsecops", "trivy", "zap", "deploy"]
+}

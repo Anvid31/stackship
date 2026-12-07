@@ -1,0 +1,4 @@
+{
+  "stack_name": "stackship-demo",
+  "health_paths": {"web": "/health"}
+}

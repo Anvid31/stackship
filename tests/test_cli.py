@@ -1,0 +1,219 @@
+import json
+import os
+import stat
+import subprocess
+import sys
+
+import pytest
+
+from stackship import __version__, cli
+from stackship.common import DeployError
+
+from . import fake_portainer
+from .fake_portainer import API_KEY
+
+FAKE_DOCKER = """#!/usr/bin/env python3
+import sys
+args = sys.argv[1:]
+if args[:2] == ["image", "inspect"]:
+    sys.exit(0)
+if args[0] == "save":
+    open(args[args.index("-o") + 1], "wb").write(b"fake-tar" * 100)
+    sys.exit(0)
+if args[0] == "pull":
+    sys.exit(0)
+sys.exit(1)
+"""
+
+
+def git(cwd, *args):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def server():
+    srv, state, url = fake_portainer.start()
+    yield state, url
+    srv.shutdown()
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A committed project with one built service and one external image, plus a fake docker on PATH."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(FAKE_DOCKER)
+    docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(cli, "GLOBAL_CFG", tmp_path / "home" / "config.json")
+    for var in ("PORTAINER_URL", "PORTAINER_API_KEY", "PORTAINER_ENDPOINT_ID", "PORTAINER_TLS_FINGERPRINT"):
+        monkeypatch.delenv(var, raising=False)
+
+    base = tmp_path / "shop"
+    base.mkdir()
+    (base / "docker-compose.yml").write_text(
+        "services:\n"
+        "  web:\n    build: .\n    environment:\n      DATABASE_URL: ${DATABASE_URL}\n"
+        "  cache:\n    image: redis:7\n"
+        "  migrate:\n    build: .\n    restart: \"no\"\n")
+    (base / ".gitignore").write_text(".stackship/\n.env.deploy\n")
+    (base / ".env.deploy").write_text("DATABASE_URL=postgres://db/shop\n")
+    git(base, "init", "-q")
+    git(base, "-c", "user.email=dev@example.com", "-c", "user.name=Dev", "add", ".")
+    git(base, "-c", "user.email=dev@example.com", "-c", "user.name=Dev", "commit", "-qm", "init")
+    return base
+
+
+def deploy(base, *extra):
+    return cli.main(["deploy", "-C", str(base), "--skip-local", "--skip-security", *extra])
+
+
+def head(base):
+    return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=base, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def test_version_flag(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--version"])
+    assert __version__ in capsys.readouterr().out
+
+
+def test_deploy_update_status_and_rollback(repo, server, monkeypatch, capsys):
+    state, url = server
+    monkeypatch.setenv("PORTAINER_URL", url)
+    monkeypatch.setenv("PORTAINER_API_KEY", API_KEY)
+    v1 = head(repo)
+    state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
+
+    # first deploy: creates the stack, uploads own images + redis (not on the server yet)
+    assert deploy(repo) == 0
+    stack = state.stacks[1]
+    env = {e["name"]: e["value"] for e in stack["Env"]}
+    assert env["DEPLOY_TAG"] == v1 and env["DATABASE_URL"] == "postgres://db/shop"
+    assert env["DEPLOY_SCAN"] == "disabled"
+    assert "shop-web:${DEPLOY_TAG}" in stack["file"] and "build" not in stack["file"]
+    assert len(state.uploads) == 1
+
+    # second deploy on a new commit: updates the stack and records the previous version
+    (repo / "README.md").write_text("v2")
+    git(repo, "-c", "user.email=dev@example.com", "-c", "user.name=Dev", "add", ".")
+    git(repo, "-c", "user.email=dev@example.com", "-c", "user.name=Dev", "commit", "-qm", "v2")
+    v2 = head(repo)
+    state.images.add("redis:7")
+    state.pending_images = [f"shop-web:{v2}", f"shop-migrate:{v2}"]
+    assert deploy(repo) == 0
+    env = {e["name"]: e["value"] for e in state.stacks[1]["Env"]}
+    assert (env["DEPLOY_TAG"], env["DEPLOY_PREV_TAG"]) == (v2, v1)
+    assert "already on the server" in capsys.readouterr().out
+
+    assert cli.main(["status", "-C", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert f"current version:  {v2}" in out and f"previous version: {v1}" in out
+
+    assert cli.main(["rollback", "-C", str(repo)]) == 0
+    env = {e["name"]: e["value"] for e in state.stacks[1]["Env"]}
+    assert env["DEPLOY_TAG"] == v1
+
+
+def test_unhealthy_server_returns_2_and_auto_rollback(repo, server, monkeypatch):
+    state, url = server
+    monkeypatch.setenv("PORTAINER_URL", url)
+    monkeypatch.setenv("PORTAINER_API_KEY", API_KEY)
+    monkeypatch.setitem(cli.PROJECT_DEFAULTS, "health_timeout", 1)
+    v1 = head(repo)
+    state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
+    assert deploy(repo) == 0
+    git(repo, "commit", "--allow-empty", "-qm", "v2", "--author", "Dev <dev@example.com>")
+    state.unhealthy = {"web"}
+    assert deploy(repo, "--tag", "broken", "--auto-rollback") == 2
+    env = {e["name"]: e["value"] for e in state.stacks[1]["Env"]}
+    assert env["DEPLOY_TAG"] == v1
+
+
+def test_missing_variable_blocks_before_upload(repo, server, monkeypatch, capsys):
+    state, url = server
+    (repo / ".env.deploy").unlink()
+    monkeypatch.setenv("PORTAINER_URL", url)
+    monkeypatch.setenv("PORTAINER_API_KEY", API_KEY)
+    assert deploy(repo) == 1
+    assert "DATABASE_URL" in capsys.readouterr().err
+    assert state.uploads == [] and state.stacks == {}
+
+
+def test_env_file_override(repo, monkeypatch, tmp_path):
+    f = tmp_path / "outside.env"
+    monkeypatch.setenv("STACKSHIP_ENV_FILE", str(f))
+    assert cli.load_project(repo)["env_deploy_file"] == str(f)
+
+
+def test_no_server_configured(repo, capsys):
+    assert deploy(repo) == 1
+    assert "stackship setup" in capsys.readouterr().err
+
+
+def test_env_target_and_named_targets(monkeypatch, tmp_path):
+    monkeypatch.setenv("PORTAINER_URL", "https://ci.example.com:9443/")
+    monkeypatch.setenv("PORTAINER_API_KEY", "k")
+    monkeypatch.setenv("PORTAINER_ENDPOINT_ID", "3")
+    monkeypatch.setenv("PORTAINER_TLS_FINGERPRINT", "AA:BB")
+    gcfg = {"default_target": "staging", "targets": {
+        "staging": {"portainer_url": "https://staging:9443", "confirm": True},
+        "prod-eu": {"portainer_url": "https://prod:9443"}}}
+    t = cli.resolve_target(gcfg, None)
+    assert (t["name"], t["portainer_url"], t["endpoint_id"], t["tls_fingerprint"]) == \
+        ("env", "https://ci.example.com:9443", 3, "aabb")
+    assert t["confirm"] is False
+    t = cli.resolve_target(gcfg, "prod-eu")
+    assert t["portainer_url"] == "https://prod:9443" and t["api_key"] == "k"
+    monkeypatch.setenv("PORTAINER_API_KEY_PROD_EU", "specific")
+    assert cli.resolve_target(gcfg, "prod-eu")["api_key"] == "specific"
+    monkeypatch.delenv("PORTAINER_URL")
+    assert cli.resolve_target(gcfg, None)["name"] == "staging"
+    with pytest.raises(DeployError, match="not configured"):
+        cli.resolve_target(gcfg, "nope")
+    monkeypatch.setenv("PORTAINER_URL", "https://x")
+    monkeypatch.setenv("PORTAINER_ENDPOINT_ID", "abc")
+    with pytest.raises(DeployError, match="must be a number"):
+        cli.resolve_target(gcfg, None)
+
+
+def test_confirmation_required(monkeypatch, repo):
+    cfg = cli.load_project(repo)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "wrong")
+    with pytest.raises(DeployError, match="Wrong confirmation"):
+        cli.confirm_if_needed({"name": "prod", "confirm": True}, cfg, yes=False)
+    cli.confirm_if_needed({"name": "prod", "confirm": True}, cfg, yes=True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "shop")
+    cli.confirm_if_needed({"name": "prod", "confirm": True}, cfg, yes=False)
+
+
+def test_init_and_plan(repo, capsys):
+    (repo / "stackship.json").unlink(missing_ok=True)
+    (repo / ".gitignore").write_text("node_modules/\n")
+    assert cli.main(["init", "-C", str(repo)]) == 0
+    cfg = json.loads((repo / "stackship.json").read_text())
+    assert cfg["stack_name"] == "shop" and cfg["security"]["trivy_image"].startswith("aquasec/trivy:")
+    assert ".stackship/" in (repo / ".gitignore").read_text()
+    assert cli.main(["init", "-C", str(repo)]) == 1  # never overwrites
+    capsys.readouterr()
+    assert cli.main(["plan", "-C", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert "shop-web:<version>" in out and "DATABASE_URL" in out and ".env.deploy" in out
+
+
+def test_compute_tag_dirty_and_clean_requirement(repo):
+    cfg = cli.load_project(repo)
+    assert cli.compute_tag(cfg, None) == head(repo)
+    (repo / "new.txt").write_text("x")
+    assert "-dirty-" in cli.compute_tag(cfg, None)
+    cfg["require_clean_git"] = True
+    with pytest.raises(DeployError, match="uncommitted"):
+        cli.compute_tag(cfg, None)
+    assert cli.compute_tag(cfg, "release 1.0/rc") == "release-1.0-rc"
+
+
+def test_module_entry_point():
+    r = subprocess.run([sys.executable, "-m", "stackship", "--version"], capture_output=True, text=True)
+    assert r.returncode == 0 and __version__ in r.stdout
