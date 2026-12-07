@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-07
 
 First public release, based on the author's internal tool (3.1).
 

@@ -9,6 +9,7 @@ No registry, no CI required. Works from your laptop or from GitHub Actions.
 
 [![CI](https://github.com/Anvid31/stackship/actions/workflows/ci.yml/badge.svg)](https://github.com/Anvid31/stackship/actions/workflows/ci.yml)
 [![E2E](https://github.com/Anvid31/stackship/actions/workflows/e2e.yml/badge.svg)](https://github.com/Anvid31/stackship/actions/workflows/e2e.yml)
+[![PyPI](https://img.shields.io/pypi/v/stackship-portainer)](https://pypi.org/project/stackship-portainer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [Español](README.es.md)
@@ -57,7 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/Anvid31/stackship/main/install.sh |
 ```
 
 Installs the CLI with `pipx` and the [agent skills](#agent-skills). Or just the
-CLI: `pipx install git+https://github.com/Anvid31/stackship`.
+CLI: `pipx install stackship-portainer`.
 
 > The `stackship` package on PyPI is an unrelated project.
 
