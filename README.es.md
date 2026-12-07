@@ -11,11 +11,7 @@ No necesita registro de imágenes ni CI. Funciona desde tu equipo o desde GitHub
 
 </div>
 
-```
-EN TU MÁQUINA (o en el runner de CI)                                         EN EL SERVIDOR
-Trivy código → build → Trivy imágenes → up → smoke test → ZAP → down  ──▶  Portainer: imágenes + stack
-                     (si algo bloquea, se detiene aquí y no se sube nada)
-```
+![Cómo funciona stackship: el proyecto compose se escanea, construye y prueba en tu máquina o en el runner de CI. Si el control de seguridad bloquea, se detiene y el servidor queda intacto. Si pasa, las imágenes y el stack van a Portainer por su API, con comprobación de salud y, si hace falta, rollback.](docs/images/how-it-works.es.png)
 
 ## Por qué
 
