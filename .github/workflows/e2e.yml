@@ -73,11 +73,15 @@ jobs:
           git commit -q --allow-empty -m v2
           # Server and local machine are the same host here, so v1 already holds port 8000
           # and a second local smoke test cannot start: reuse the image and skip that phase.
-          docker tag "stackship-demo-web:$v1" "stackship-demo-web:$(git rev-parse --short HEAD)"
+          v2=$(git rev-parse --short HEAD)
+          docker tag "stackship-demo-web:$v1" "stackship-demo-web:$v2"
+          running() { docker ps --format '{{.Image}}' | grep -x "stackship-demo-web:$1"; }
           stackship deploy --skip-local --skip-security
+          running "$v2"
           stackship status | tee status.txt
           grep -q "previous version" status.txt
           stackship rollback
+          running "$v1"
           curl -sf http://127.0.0.1:8000/health
 
       - name: Security reports

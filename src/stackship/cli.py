@@ -363,7 +363,10 @@ def check_server(cfg, pt, analysis, host):
     step("Checking the server")
     project = cfg["stack_name"]
     expected = set(analysis["stack"]["services"]) - analysis["with_profile"]
-    deadline = time.time() + cfg["health_timeout"]
+    error = pt.wait_deployed(project)
+    if error:
+        info(f"BAD  deployment failed: {error}")
+    deadline = time.time() + (0 if error else cfg["health_timeout"])
 
     def svc_of(c):
         return c.get("Labels", {}).get("com.docker.compose.service")
@@ -383,7 +386,7 @@ def check_server(cfg, pt, analysis, host):
     missing = expected - services
     for m in missing:
         info(f"BAD  {m}: container was not created")
-    ok = bool(conts) and not bad and not missing
+    ok = not error and bool(conts) and not bad and not missing
     if ok:
         ok, _ = wait_for_ports(host, analysis["ports"], cfg["health_paths"], cfg["health_timeout"], "server")
     if not ok:

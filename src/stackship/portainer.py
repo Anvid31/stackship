@@ -213,6 +213,28 @@ class Portainer:
                          body={"stackFileContent": content, "env": env, "prune": True, "pullImage": False},
                          params={"endpointId": self.endpoint})
 
+    def wait_deployed(self, name, timeout=600):
+        """Recent Portainer versions answer create/update at once and deploy in the background.
+
+        Returns None once the deployment finished, or the reason it failed. Until then the
+        containers of the previous version are still up, so they say nothing about the new one.
+        """
+        deadline = time.time() + timeout
+        while True:
+            s = self.stack(name)
+            if not s:
+                return "the stack no longer exists in Portainer"
+            status = s.get("Status")
+            if status == 4:  # error
+                history = s.get("DeploymentStatus") or [{}]
+                return history[-1].get("Message") or "Portainer reported a failed deployment"
+            if status != 3:  # 3 = deploying; older versions deploy before answering
+                return None
+            if time.time() > deadline:
+                raise DeployError(f"Portainer is still deploying '{name}' after {timeout} s. "
+                                  "Check it with stackship status.")
+            time.sleep(2)
+
     def containers(self, project):
         f = json.dumps({"label": [f"com.docker.compose.project={project}"]})
         return self.docker("GET", "/containers/json", params={"all": 1, "filters": f}) or []

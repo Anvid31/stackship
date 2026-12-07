@@ -19,6 +19,7 @@ class State:
         self.legacy_create = False  # emulate Portainer < 2.19
         self.load_error = None    # make /images/load fail inside a 200 response
         self.unhealthy = set()    # services reported as exited
+        self.deploy_statuses = []  # stack Status values that successive GET /api/stacks report
         self.calls = []
         self.pending_images = []  # images that the next upload "contains"
 
@@ -50,6 +51,11 @@ def make_handler(state: State):
             if method == "GET" and p == "/api/endpoints":
                 return self._send(200, [{"Id": 1, "Name": "local"}])
             if method == "GET" and p == "/api/stacks":
+                if state.stacks and state.deploy_statuses:
+                    status = state.deploy_statuses.pop(0)
+                    for s in state.stacks.values():
+                        s["Status"] = status
+                        s["DeploymentStatus"] = [{"Status": status, "Message": "port is already allocated"}]
                 return self._send(200, [{k: v for k, v in s.items() if k != "file"} for s in state.stacks.values()])
             if method == "POST" and p == "/api/stacks/create/standalone/string":
                 if state.legacy_create:

@@ -132,6 +132,24 @@ def test_unhealthy_server_returns_2_and_auto_rollback(repo, server, monkeypatch)
     assert env["DEPLOY_TAG"] == v1
 
 
+def test_failed_background_deployment_is_not_reported_as_done(repo, server, monkeypatch, capsys):
+    """Recent Portainer versions (seen in 2.45) answer 200 and deploy later; the old containers look healthy meanwhile."""
+    state, url = server
+    monkeypatch.setenv("PORTAINER_URL", url)
+    monkeypatch.setenv("PORTAINER_API_KEY", API_KEY)
+    monkeypatch.setattr("stackship.portainer.time.sleep", lambda s: None)
+    v1 = head(repo)
+    state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
+    assert deploy(repo) == 0
+    # lookup before deploying, deploying, failed | lookup before the rollback, deploying, active
+    state.deploy_statuses = [1, 3, 4, 4, 3, 1]
+    assert deploy(repo, "--tag", "broken", "--auto-rollback") == 2
+    assert "port is already allocated" in capsys.readouterr().out
+    assert state.deploy_statuses == []
+    env = {e["name"]: e["value"] for e in state.stacks[1]["Env"]}
+    assert env["DEPLOY_TAG"] == v1
+
+
 def test_missing_variable_blocks_before_upload(repo, server, monkeypatch, capsys):
     state, url = server
     (repo / ".env.deploy").unlink()
