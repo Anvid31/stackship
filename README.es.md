@@ -13,6 +13,8 @@ No necesita registro de imágenes ni CI. Funciona desde tu equipo o desde GitHub
 
 ![Cómo funciona stackship: el proyecto compose se escanea, construye y prueba en tu máquina o en el runner de CI. Si el control de seguridad bloquea, se detiene y el servidor queda intacto. Si pasa, las imágenes y el stack van a Portainer por su API, con comprobación de salud y, si hace falta, rollback.](docs/images/how-it-works.es.png)
 
+![Demo en terminal: stackship bloquea un despliegue por dos CVE HIGH en gunicorn; al actualizarlo, el despliegue pasa y la app queda sana en Portainer.](docs/images/demo.gif)
+
 ## Por qué
 
 Casi todas las herramientas para desplegar en Portainer suponen un pipeline de CI,

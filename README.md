@@ -18,7 +18,7 @@ No registry, no CI required. Works from your laptop or from GitHub Actions.
 
 ![How stackship works: the compose project is scanned, built and tested on your machine or CI runner. If the security gate blocks, it stops and the server is untouched. If it passes, images and stack go to Portainer through its API, followed by a health check and, if needed, a rollback.](https://raw.githubusercontent.com/Anvid31/stackship/main/docs/images/how-it-works.png)
 
-<!-- TODO: demo GIF — stackship plan, a blocked deploy, a clean deploy -->
+![Terminal demo: stackship blocks a deploy because of two HIGH CVEs in gunicorn; after updating it, the deploy passes and the app is healthy on Portainer.](https://raw.githubusercontent.com/Anvid31/stackship/main/docs/images/demo.gif)
 
 ## Why
 
