@@ -25,7 +25,7 @@ jobs:
       - name: Start Portainer CE
         run: |
           docker run -d --name portainer -p 9443:9443 \
-            -v /var/run/docker.sock:/var/run/docker.sock portainer/portainer-ce:lts
+            -v /var/run/docker.sock:/var/run/docker.sock portainer/portainer-ce:lts --no-setup-token  # throwaway instance
           for i in $(seq 1 30); do curl -ksf https://localhost:9443/api/system/status && break; sleep 2; done
 
       - name: Create admin, API token and local environment
