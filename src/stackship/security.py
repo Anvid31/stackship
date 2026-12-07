@@ -123,7 +123,6 @@ class Scan:
                                  "summary": err, "findings": [], "report": None})
             warn(f"{tool} could not run: {err.splitlines()[-1] if err else ''}")
             return
-        (self.dir / filename).write_text(json.dumps(data, indent=1), encoding="utf-8")
         fail_on = set(self.sec["trivy_fail_on"])
         findings, count = [], {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}
         secrets = misconf = 0

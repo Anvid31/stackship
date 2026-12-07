@@ -125,7 +125,7 @@ def test_unhealthy_server_returns_2_and_auto_rollback(repo, server, monkeypatch)
     v1 = head(repo)
     state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
     assert deploy(repo) == 0
-    git(repo, "commit", "--allow-empty", "-qm", "v2", "--author", "Dev <dev@example.com>")
+    git(repo, "-c", "user.email=dev@example.com", "-c", "user.name=Dev", "commit", "--allow-empty", "-qm", "v2")
     state.unhealthy = {"web"}
     assert deploy(repo, "--tag", "broken", "--auto-rollback") == 2
     env = {e["name"]: e["value"] for e in state.stacks[1]["Env"]}
