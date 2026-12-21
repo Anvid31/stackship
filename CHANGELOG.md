@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-21
 
 ### Added
 - Scan behind login: `STACKSHIP_ZAP_AUTH` (and `STACKSHIP_ZAP_AUTH_HEADER`) make ZAP
