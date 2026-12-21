@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-21
 
 ### Added
 - `--json` for `plan` and `status`, and a `summary.json` next to each security report,
