@@ -6,7 +6,7 @@
   full (active) on every HTTP port, plus an API scan when the service exposes OpenAPI.
 
 Results are printed, saved per version in .stackship/reports/<version>/ (each tool's
-JSON/HTML + summary.html) and evaluated against the project's policy.
+JSON/HTML + summary.html and summary.json) and evaluated against the project's policy.
 """
 
 from __future__ import annotations
@@ -319,6 +319,18 @@ tr.b td{{background:#fdecea}}.meta{{color:#5b6475}}.exc{{background:#fff4e5;padd
 {''.join(details)}</body></html>"""
         p = self.dir / "summary.html"
         p.write_text(doc, encoding="utf-8")
+        return p
+
+    def write_json(self, project, allowed_by=None):
+        """Short summary for scripts and AI agents. Non-blocking findings are only counted; see each `report`."""
+        doc = {
+            "project": project, "version": self.tag, "status": self.overall_status(), "allowed_by": allowed_by,
+            "results": [{"tool": r["tool"], "target": r["target"], "status": r["status"], "summary": r["summary"],
+                         "report": r["report"], "blocking": [h for h in r["findings"] if h["blocks"]],
+                         "non_blocking": sum(not h["blocks"] for h in r["findings"])} for r in self.results],
+        }
+        p = self.dir / "summary.json"
+        p.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return p
 
 

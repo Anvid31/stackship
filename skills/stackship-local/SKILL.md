@@ -13,8 +13,19 @@ then uploads the images and the stack through Portainer's API. No CI, no registr
 Your job: get the user from zero to a first successful deploy with as few
 questions as possible, then help them read and fix what stackship reports.
 
-Full reference: `references/cli.md`. Exit codes: `0` ok · `1` blocked/error, server
+Full reference, including the JSON formats: `references/cli.md`. Exit codes: `0` ok · `1` blocked/error, server
 untouched · `2` deployed but unhealthy · `3` (`scan`) blocking findings.
+
+**Running it as an agent**
+
+- `plan` and `status` take `--json` (stdout is only JSON; add `2>/dev/null` to drop the
+  text). For scans read `summary.json`, not the HTML. If `--json` is rejected, the
+  installed version is older: use the text output, or offer to upgrade.
+- `scan` and `deploy` take minutes (up to 20 per ZAP target): run them in the background
+  or with a long timeout. Killing a `deploy` halfway can leave the server mid-update; if
+  it happens, run `stackship status` before retrying.
+- Commands that ask questions fail without a terminal ("needs a person at an interactive
+  terminal"). Give the user the exact command to run; don't pipe answers into it.
 
 ## 1. Check the machine
 
@@ -59,10 +70,11 @@ In the folder with the compose file:
 
 ```bash
 stackship init     # stackship.json with every default + .gitignore entries
-stackship plan     # what will be deployed; changes nothing
+stackship plan     # what will be deployed; changes nothing (--json for you)
 ```
 
-Read the `plan` output with the user and act on it:
+Act on the `plan` output (in JSON: `variables[].status` `missing` = `[X]`,
+`development` = `[!]`; plus `warnings` and `errors`):
 
 | plan shows | What to do |
 |---|---|
@@ -86,7 +98,8 @@ stackship scan
 ```
 
 Builds, runs the stack locally, scans it, then stops it. Report:
-`.stackship/reports/<version>/summary.html`. On findings:
+`.stackship/reports/<version>/summary.html` for the user, `summary.json` for you
+(`results[].blocking` is what must be fixed). On findings:
 
 1. **Fixable CVE** → upgrade the base image or the dependency and rerun.
 2. **Accepted risk / false positive** → `.trivyignore` line with a comment that says
@@ -99,6 +112,11 @@ Builds, runs the stack locally, scans it, then stops it. Report:
    `host.docker.internal`: add it to Django `ALLOWED_HOSTS`, Vite
    `server.allowedHosts`, etc. in the local config.
 
+To scan pages behind a login, the user exports `STACKSHIP_ZAP_AUTH` with a test
+credential of the **local** app (`Bearer <token>`; for a cookie also
+`STACKSHIP_ZAP_AUTH_HEADER=Cookie`). An expired token doesn't fail the scan, so check
+that the ZAP report lists the protected URLs.
+
 Only the user can decide to override with `--allow-vulns "reason"`; never propose
 it before a real fix was considered. The reason and author are recorded.
 
@@ -109,7 +127,9 @@ stackship            # same as: stackship deploy
 stackship -t prod    # another server from setup
 ```
 
-On servers with confirmation the user must type the stack name — let them.
+Deploy only when the user asked for it; "check" or "scan" is not a deploy.
+On servers with confirmation the user must type the stack name, so they run the command
+themselves. Use `--yes` only if they explicitly approve skipping it for that deployment.
 
 - Exit `1` → nothing reached the server. Read the error and go back to the step it names.
 - Exit `2` → deployed but unhealthy. stackship printed the container logs; fix and
@@ -118,7 +138,7 @@ On servers with confirmation the user must type the stack name — let them.
 ## 6. Day 2
 
 ```bash
-stackship status            # versions, security result, containers
+stackship status            # versions, security result, containers (--json for you)
 stackship rollback          # previous version (or: stackship rollback <version>)
 ```
 
@@ -129,5 +149,6 @@ Old image versions are pruned on the server (`keep_versions`, default 5).
 - Never print, log, commit or ask for the Portainer API key.
 - Never deploy to a server the user did not choose; for tests, use a stack name
   with a `test-` prefix in `stackship.json`.
+- Never add `--yes` on your own to get past a confirmation.
 - Never suggest `--allow-vulns` or `--skip-security` before a real fix.
 - Never delete stacks, volumes or images on the server unless the user asks.

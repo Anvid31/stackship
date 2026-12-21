@@ -93,6 +93,9 @@ def test_zap_policy_with_rules(tmp_path, monkeypatch):
     html_path = scan.write_html("my-app", "accepted risk (authorized by dev@example.com)")
     text = html_path.read_text()
     assert "authorized with --allow-vulns" in text and "FAIL" in text
+    data = json.loads(scan.write_json("my-app").read_text())
+    assert data["status"] == "fail" and data["results"][0]["non_blocking"] == 2
+    assert [f["id"] for f in data["results"][0]["blocking"]] == ["10020"]
 
 
 def test_zap_auth_header_stays_out_of_the_command_line(tmp_path, monkeypatch):

@@ -111,6 +111,10 @@ def test_deploy_update_status_and_rollback(repo, server, monkeypatch, capsys):
     assert cli.main(["status", "-C", str(repo)]) == 0
     out = capsys.readouterr().out
     assert f"current version:  {v2}" in out and f"previous version: {v1}" in out
+    assert cli.main(["status", "-C", str(repo), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert (data["exists"], data["version"], data["previous_version"]) == (True, v2, v1)
+    assert data["containers"] and all(c["healthy"] for c in data["containers"])
 
     assert cli.main(["rollback", "-C", str(repo)]) == 0
     env = {e["name"]: e["value"] for e in state.stacks[1]["Env"]}
@@ -219,6 +223,40 @@ def test_init_and_plan(repo, capsys):
     assert cli.main(["plan", "-C", str(repo)]) == 0
     out = capsys.readouterr().out
     assert "shop-web:<version>" in out and "DATABASE_URL" in out and ".env.deploy" in out
+
+
+def test_plan_json(repo, capsys):
+    (repo / ".env.deploy").write_text("DATABASE_URL=postgres://s3cret\n")
+    assert cli.main(["plan", "-C", str(repo), "--json"]) == 0
+    out = capsys.readouterr().out
+    data = json.loads(out)
+    assert data["build"]["web"] == "shop-web" and data["images"] == {"cache": "redis:7"}
+    assert data["variables"] == [{"name": "DATABASE_URL", "source": ".env.deploy", "status": "ok"}]
+    assert "s3cret" not in out
+
+    (repo / ".env.deploy").unlink()
+    assert cli.main(["plan", "-C", str(repo), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["variables"][0]["status"] == "missing"
+    (repo / ".env").write_text("DATABASE_URL=dev\n")
+    assert cli.main(["plan", "-C", str(repo), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["variables"][0]["status"] == "development"
+
+    (repo / "docker-compose.yml").write_text("services:\n  web: {}\n")
+    assert cli.main(["plan", "-C", str(repo), "--json"]) == 1
+    assert "neither build nor image" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+def test_prompt_without_terminal_is_a_clean_error(repo, monkeypatch, capsys):
+    cli.GLOBAL_CFG.parent.mkdir(parents=True)
+    cli.GLOBAL_CFG.write_text(json.dumps({"default_target": "prod", "targets": {
+        "prod": {"portainer_url": "https://prod:9443", "confirm": True, "api_key": "k"}}}))
+
+    def no_terminal(_prompt):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_terminal)
+    assert deploy(repo) == 1
+    assert "interactive terminal" in capsys.readouterr().err
 
 
 def test_compute_tag_dirty_and_clean_requirement(repo):

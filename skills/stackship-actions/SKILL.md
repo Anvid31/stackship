@@ -19,8 +19,9 @@ Inspect the repository before asking anything:
 - The compose file and Dockerfiles. If it looks like a dev setup (source bind-mounted,
   `--reload`, `npm run dev`), fix that first with the `stackship-local` skill — CI
   will run the same checks.
-- Is there a `stackship.json`? Which variables does the stack need? (`stackship plan`
-  lists them; anything marked `[X]` or `[!]` must go in the `STACKSHIP_ENV` secret.)
+- Is there a `stackship.json`? Which variables does the stack need? (`stackship plan --json`
+  lists them in `variables`; `missing` and `development` ones must go in the
+  `STACKSHIP_ENV` secret.)
 - Default branch, existing `.github/workflows/`, and `gh auth status`.
 
 Then ask, in one message, only what is left:
@@ -74,7 +75,8 @@ Optionally add the scan-only workflow for pull requests (no secrets needed).
 ## 5. First run
 
 1. Commit, push (or `gh workflow run deploy.yml`) and watch: `gh run watch`.
-2. Read the job summary and, if needed, the `stackship-reports` artifact:
+2. Read the job summary and, if needed, the `stackship-reports` artifact
+   (`gh run download <run-id> -n stackship-reports`, then `<version>/summary.json`):
    - **❌ exit 1** → blocked before touching the server: security gate, a missing
      variable (add it to `STACKSHIP_ENV`), or connection/TLS/key problems.
    - **⚠️ exit 2** → deployed but unhealthy; logs are in the job output.

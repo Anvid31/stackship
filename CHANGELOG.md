@@ -3,6 +3,18 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `--json` for `plan` and `status`, and a `summary.json` next to each security report,
+  so scripts and AI agents don't have to parse text or HTML.
+
+### Changed
+- Agent skills: JSON output, long-running commands, confirmations and scanning behind login.
+
+### Fixed
+- `setup` and confirmations without a terminal stop with a clear error instead of a traceback.
+
 ## [1.1.0] - 2026-12-21
 
 ### Added

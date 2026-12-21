@@ -79,6 +79,9 @@ configurar todo e interpretar los resultados. En Claude Code:
 /plugin install stackship@stackship
 ```
 
+Para agentes y scripts, `plan` y `status` aceptan `--json`, y cada escaneo genera un
+`summary.json`: [formatos](docs/CLI-CONTRACT.md#json-output).
+
 ## Licencia
 
 [MIT](LICENSE) © Juan David Mendoza Díaz

@@ -18,6 +18,7 @@ Reads the project's compose file and runs the whole flow, with no per-project te
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import gzip
 import http.client
@@ -482,8 +483,26 @@ def show_analysis(cfg, analysis):
 def cmd_plan(args):
     cfg = load_project(Path(args.dir).resolve())
     analysis = generate_stack(cfg)
-    show_analysis(cfg, analysis)
     _env, origin, missing = resolve_variables(cfg, analysis, {}, False)
+    # Names and origins only, never values. Set before show_analysis so compose errors reach the JSON too.
+    args.result = {
+        "stack_name": cfg["stack_name"],
+        "compose_file": cfg["compose_path"].name,
+        "build": analysis["built"],
+        "images": analysis["external"],
+        "skipped": cfg["skip_services"],
+        "profiles": sorted(analysis["with_profile"]),
+        "ports": {s: [p for _, p in pp] for s, pp in analysis["ports"].items()},
+        "variables": [{"name": k, "source": origin.get(k),
+                       "status": "missing" if k in missing
+                       else "development" if origin.get(k) == LOCAL_ORIGIN else "ok"}
+                      for k in analysis["vars"]],
+        "warnings": analysis["warnings"],
+        "errors": analysis["errors"],
+    }
+    show_analysis(cfg, analysis)
+    if args.json:
+        return 0
     if analysis["vars"]:
         step("Stack variables (on the server, existing values take precedence)")
         for k in analysis["vars"]:
@@ -526,9 +545,12 @@ def evaluate_security(cfg, scan, allowed, deploying):
     """Writes the summary and applies the policy. Returns the overall status."""
     status = scan.overall_status()
     blocks = status in ("fail", "error")
-    report = scan.write_html(cfg["stack_name"], allowed if (blocks and allowed) else None)
+    allowed_by = allowed if (blocks and allowed) else None
+    report = scan.write_html(cfg["stack_name"], allowed_by)
+    summary = scan.write_json(cfg["stack_name"], allowed_by)
     prune_old_reports(cfg["_base"])
     step(f"Security: {status.upper()}   report: {report}")
+    info(f"As JSON: {summary}")
     if blocks:
         reason = ("there are blocking findings" if status == "fail"
                   else "a tool could not run, so the build could not be verified")
@@ -657,6 +679,7 @@ def cmd_status(args):
     pt.connect()
     stack = pt.stack(cfg["stack_name"])
     step(f"'{cfg['stack_name']}' on '{target['name']}'")
+    args.result = {"stack_name": cfg["stack_name"], "target": target["name"], "exists": bool(stack)}
     if not stack:
         info("The stack does not exist yet.")
         return 0
@@ -664,15 +687,19 @@ def cmd_status(args):
     info(f"current version:  {env.get('DEPLOY_TAG', '?')}")
     info(f"previous version: {env.get('DEPLOY_PREV_TAG', '-')}")
     info(f"security:         {env.get('DEPLOY_SCAN', '-')}")
+    args.result.update(version=env.get("DEPLOY_TAG"), previous_version=env.get("DEPLOY_PREV_TAG"),
+                       security=env.get("DEPLOY_SCAN"), containers=[], available_versions={})
     for c in pt.containers(cfg["stack_name"]):
         n = c.get("Labels", {}).get("com.docker.compose.service")
         bad = is_unhealthy(c.get("State"), c.get("Status"), n in analysis["one_shot"])
         info(f"{'BAD' if bad else 'OK '}  {n}: {c.get('Status')}")
+        args.result["containers"].append({"service": n, "healthy": not bad, "status": c.get("Status")})
     for repo in analysis["built"].values():
         tags = []
         for img in sorted(pt.repo_images(repo), key=lambda i: i.get("Created", 0), reverse=True):
             tags += [t.split(":", 1)[1] for t in img.get("RepoTags") or [] if t.startswith(repo + ":")]
         info(f"versions of {repo} on the server: {', '.join(tags) or '-'}")
+        args.result["available_versions"][repo] = tags
     return 0
 
 
@@ -793,6 +820,7 @@ def build_parser():
 
     p = sub.add_parser("plan", help="show what was detected and the generated stack, without changing anything")
     p.add_argument("-C", "--dir", default=".")
+    p.add_argument("--json", action="store_true", help="machine-readable output on stdout")
     p.set_defaults(fn=cmd_plan)
 
     r = sub.add_parser("rollback", help="go back to the previous version or a specific one")
@@ -802,6 +830,7 @@ def build_parser():
 
     s = sub.add_parser("status", help="stack state and versions on the server")
     common(s)
+    s.add_argument("--json", action="store_true", help="machine-readable output on stdout")
     s.set_defaults(fn=cmd_status)
 
     sub.add_parser("setup", help="configure Portainer servers").set_defaults(fn=cmd_setup)
@@ -818,9 +847,21 @@ def main(argv=None):
         argv = ["deploy"] + list(argv)
     args = ap.parse_args(argv)
     try:
-        return args.fn(args)
+        if not getattr(args, "json", False):
+            return args.fn(args)
+        args.result = None
+        try:
+            with contextlib.redirect_stdout(sys.stderr):  # stdout carries only the JSON
+                return args.fn(args)
+        finally:
+            if args.result is not None:
+                print(json.dumps(args.result, indent=2, ensure_ascii=False))
     except DeployError as e:
         print(f"\nERROR: {e}", file=sys.stderr)
+        return 1
+    except EOFError:  # input() without a terminal: CI, AI agents
+        print("\nERROR: This step needs a person at an interactive terminal; nothing was changed. "
+              "Run the command yourself in a terminal.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("\nCancelled.", file=sys.stderr)

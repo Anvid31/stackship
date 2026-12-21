@@ -123,6 +123,9 @@ Two skills let an AI coding agent set everything up and interpret the results:
 Other agents that read `SKILL.md` folders: the installer copies them to
 `~/.claude/skills` (change it with `--skills-dir`).
 
+For agents and scripts, `plan` and `status` accept `--json`, and every scan writes a
+`summary.json`: [formats](docs/CLI-CONTRACT.md#json-output).
+
 ## Security
 
 | Step | Tool | Looks for |
@@ -155,7 +158,7 @@ CVE-2023-0001
 10020	FAIL	(anti-clickjacking is mandatory in this project)
 ```
 
-**Reports**: `.stackship/reports/<version>/summary.html` plus the raw Trivy JSON and
+**Reports**: `.stackship/reports/<version>/summary.html` (and `summary.json`) plus the raw Trivy JSON and
 ZAP HTML/JSON. The last 20 versions are kept.
 
 Good to know:

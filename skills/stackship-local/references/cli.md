@@ -24,6 +24,7 @@ Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 
 | Flag | Commands | Meaning |
 |---|---|---|
+| `--json` | plan, status | One JSON object on stdout; the text output goes to stderr. See [JSON output](#json-output). |
 | `--tag VERSION` | deploy, scan | Explicit version. Default: short git commit (`-dirty-<date>` if there are uncommitted changes). |
 | `--allow-vulns "REASON"` | deploy | Deploy despite blocking findings. Reason + author (git email or `GITHUB_ACTOR`) go to the report and to the stack's `DEPLOY_SCAN` variable. |
 | `--skip-security` | deploy | No Trivy or ZAP (recorded as `disabled`). |
@@ -75,6 +76,33 @@ them all with their defaults.
 Stack variable precedence: value already on the server → `.env.deploy` → shell
 environment (for variables also defined locally) → local `.env` / `env_file` values (flagged `[!]`; refused on servers
 with confirmation).
+
+## JSON output
+
+For scripts and AI agents. New keys may be added; existing ones don't change meaning.
+
+- `stackship plan --json`: `stack_name`, `compose_file`, `build`, `images`, `skipped`,
+  `profiles`, `ports`, `variables` (`name`, `source`, `status`: `ok` / `development` /
+  `missing`), `warnings`, `errors`. Never includes variable values. Compose errors still
+  exit `1`, with the details in `errors`. It doesn't include the generated stack.
+- `stackship status --json`: `stack_name`, `target`, `exists` and, if it exists, `version`,
+  `previous_version`, `security`, `containers` (`service`, `healthy`, `status`),
+  `available_versions`.
+- `.stackship/reports/<version>/summary.json`, written by `scan` and `deploy` next to
+  `summary.html`: `project`, `version`, `status` (`ok`/`warn`/`fail`/`error`), `allowed_by`
+  and `results`, one per tool and target: `tool`, `target`, `status`, `summary`, `report`
+  (file in the same folder, or `null`), `blocking` (`kind`, `sev`, `id`, `detail`, `where`,
+  `url`…) and `non_blocking` (a count).
+  Not written if the build or the smoke test fails first (exit `1`).
+
+Other failures (configuration, connection) print `ERROR: …` on stderr and may leave stdout empty.
+
+## Without a terminal
+
+`setup`, and `deploy`/`rollback` on servers with confirmation, ask questions. With no
+interactive input (CI, AI agents) they stop with exit code `1` and change nothing.
+`--yes` skips the deploy confirmation: use it only if the person responsible approved
+that deployment.
 
 ## Default security policy
 
