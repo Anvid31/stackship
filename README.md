@@ -163,7 +163,12 @@ Good to know:
 - **ZAP reaches your app as `host.docker.internal`.** If your framework validates
   the host (Django `ALLOWED_HOSTS`, Vite `server.allowedHosts`…), allow it locally,
   or ZAP will only see HTTP 400s.
-- **Authenticated areas** aren't scanned yet: ZAP sees what an anonymous user sees.
+- **Authenticated areas:** by default ZAP sees what an anonymous user sees. Give it a
+  test credential of your **local** app and it sends it on every request:
+  `STACKSHIP_ZAP_AUTH="Bearer <token>" stackship scan` (for a session cookie add
+  `STACKSHIP_ZAP_AUTH_HEADER=Cookie`). There is no login flow, so use a token that
+  outlives the scan, and check the report lists your protected URLs: an expired
+  token doesn't fail the scan.
 - **Trivy needs internet** the first time and to update its database. Behind a
   proxy that blocks it you'll get an `ERROR`, and the deploy stops.
 - **Secrets in git history** aren't detected (only the current code). If one was

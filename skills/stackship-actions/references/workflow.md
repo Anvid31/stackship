@@ -49,6 +49,19 @@ jobs:
           command: scan
 ```
 
+## Scan behind login
+
+Set the variables on the step (see `cli.md`); the action inherits them. Use a
+credential of the app running on the runner, never a production one.
+
+```yaml
+      - uses: Anvid31/stackship@v1
+        env:
+          STACKSHIP_ZAP_AUTH: ${{ secrets.ZAP_TEST_AUTH }}   # e.g. "Bearer <token>"
+        with:
+          command: scan
+```
+
 ## Variants
 
 | Need | Change |

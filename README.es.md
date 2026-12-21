@@ -58,6 +58,12 @@ stackship status       # versión actual y anterior, seguridad, contenedores
 stackship rollback     # vuelve a la versión anterior
 ```
 
+Para revisar las zonas con inicio de sesión, entrega a ZAP una credencial de
+prueba de tu app **local**: `STACKSHIP_ZAP_AUTH="Bearer <token>" stackship scan`
+(con cookie de sesión, agrega `STACKSHIP_ZAP_AUTH_HEADER=Cookie`). No hay flujo de
+login: usa un token que dure todo el escaneo y confirma en el informe que aparecen
+las URL protegidas, porque un token vencido no hace fallar el escaneo.
+
 En GitHub Actions: `uses: Anvid31/stackship@v1` (ver [ejemplos](examples/workflows/)).
 Los comandos, las opciones, la política de seguridad y las excepciones justificadas
 (`.trivyignore`, `.zap/rules.tsv`) están en el [README en inglés](README.md) y en la

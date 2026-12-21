@@ -65,6 +65,12 @@ def security_config(project_cfg: dict) -> dict:
     return sec
 
 
+def zap_auth():
+    """(header, value) for authenticated scans, or None. Environment only: a token never goes in stackship.json."""
+    value = os.environ.get("STACKSHIP_ZAP_AUTH", "").strip()
+    return (os.environ.get("STACKSHIP_ZAP_AUTH_HEADER") or "Authorization", value) if value else None
+
+
 class Scan:
     """Collects the results of every tool for one version."""
 
@@ -183,6 +189,9 @@ class Scan:
         if rules.is_file():
             shutil.copy(rules, self.dir / "rules.tsv")
 
+        if zap_auth():
+            info(f"ZAP: authenticated scan, sending the {zap_auth()[0]} header from STACKSHIP_ZAP_AUTH.")
+
         for svc, port, path in targets:
             url = f"http://host.docker.internal:{port}{path}"
             script = "zap-full-scan.py" if self.sec["zap_mode"] == "full" else "zap-baseline.py"
@@ -201,10 +210,18 @@ class Scan:
         args = args + ["-J", f"{name}.json", "-r", f"{name}.html"]
         if (self.dir / "rules.tsv").is_file():
             args += ["-c", "rules.tsv"]
-        cmd = ["--add-host=host.docker.internal:host-gateway",
+        env, auth_args, auth = None, [], zap_auth()
+        if auth:
+            # ZAP reads these itself. `-e NAME` without a value keeps the token out of the command line.
+            # SITE limits the header to the local app, so it isn't sent to third-party hosts.
+            env = dict(os.environ, ZAP_AUTH_HEADER=auth[0], ZAP_AUTH_HEADER_VALUE=auth[1],
+                       ZAP_AUTH_HEADER_SITE="host.docker.internal")
+            for var in ("ZAP_AUTH_HEADER", "ZAP_AUTH_HEADER_VALUE", "ZAP_AUTH_HEADER_SITE"):
+                auth_args += ["-e", var]
+        cmd = ["--add-host=host.docker.internal:host-gateway", *auth_args,
                "-v", f"{docker_path(self.dir)}:/zap/wrk:rw", self.sec["zap_image"], *args]
         info(f"$ docker run ... {args[0]} -t {args[2]}")
-        code, output = docker_run(cmd, timeout=self.sec["zap_timeout_minutes"] * 60)
+        code, output = docker_run(cmd, timeout=self.sec["zap_timeout_minutes"] * 60, env=env)
         report = self.dir / f"{name}.json"
         if code not in (0, 1, 2) or not report.is_file():
             last = "\n".join(output.strip().splitlines()[-6:])
@@ -285,7 +302,8 @@ class Scan:
                   f"{' with a fix' if self.sec['trivy_ignore_unfixed'] else ''}"
                   f"{' + secrets' if self.sec['trivy_secrets_block'] else ''}"
                   f"{' + config' if self.sec['trivy_misconfig_block'] else ''} · "
-                  f"ZAP blocks: {self.sec['zap_fail_on']} or above ({self.sec['zap_mode']})")
+                  f"ZAP blocks: {self.sec['zap_fail_on']} or above ({self.sec['zap_mode']}"
+                  f"{', authenticated' if zap_auth() else ''})")
         exception = (f'<p class="exc">Deployed with blocking findings, authorized with --allow-vulns: '
                      f'{html.escape(allowed_by)}</p>') if allowed_by else ""
         overall = self.overall_status()
@@ -322,11 +340,11 @@ def docker_path(path):
     return f"/mnt/{p.drive.rstrip(':').lower()}{p.as_posix()[len(p.drive):]}"
 
 
-def docker_run(args, timeout=None):
+def docker_run(args, timeout=None, env=None):
     """Detached `docker run` + `docker logs`: doesn't depend on attaching to the container,
     which fails with some remote daemons or WSL exposed over TCP. Returns (exit code, logs)."""
     r = subprocess.run(["docker", "run", "-d", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       text=True, encoding="utf-8", errors="replace")
+                       text=True, encoding="utf-8", errors="replace", env=env)
     if r.returncode != 0:
         return r.returncode, r.stderr or r.stdout
     cid = r.stdout.strip()
@@ -358,9 +376,13 @@ def read_zap_rules(path):
 
 
 def detect_openapi(port):
+    auth = zap_auth()
     for path in OPENAPI_CANDIDATES:
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=4) as r:  # noqa: S310
+            req = urllib.request.Request(f"http://127.0.0.1:{port}{path}")  # noqa: S310
+            if auth:
+                req.add_unredirected_header(*auth)  # never follow a redirect with the token
+            with urllib.request.urlopen(req, timeout=4) as r:  # noqa: S310
                 if r.status != 200:
                     continue
                 body = r.read(400000)

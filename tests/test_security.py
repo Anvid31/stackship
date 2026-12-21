@@ -76,7 +76,7 @@ def test_zap_policy_with_rules(tmp_path, monkeypatch):
         {"pluginid": "10021", "riskcode": "2", "alert": "Nosniff"},
     ]}]}
 
-    def fake_docker_run(args, timeout=None):
+    def fake_docker_run(args, timeout=None, env=None):
         wrk = next(a for a in args if a.endswith(":/zap/wrk:rw")).rsplit(":/zap/wrk", 1)[0]
         name = args[args.index("-J") + 1]
         (tmp_path / wrk / name).write_text(json.dumps(report)) if not wrk.startswith("/") else \
@@ -93,6 +93,20 @@ def test_zap_policy_with_rules(tmp_path, monkeypatch):
     html_path = scan.write_html("my-app", "accepted risk (authorized by dev@example.com)")
     text = html_path.read_text()
     assert "authorized with --allow-vulns" in text and "FAIL" in text
+
+
+def test_zap_auth_header_stays_out_of_the_command_line(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(security, "docker_run", lambda args, timeout=None, env=None: calls.append((args, env)) or (3, ""))
+    monkeypatch.setattr(security, "detect_openapi", lambda port: None)
+    monkeypatch.delenv("STACKSHIP_ZAP_AUTH", raising=False)
+    _scan(tmp_path).zap([("web", 8080)])
+    monkeypatch.setenv("STACKSHIP_ZAP_AUTH", "Bearer s3cret")
+    _scan(tmp_path).zap([("web", 8080)])
+    (anon_args, anon_env), (args, env) = calls
+    assert anon_env is None and "-e" not in anon_args
+    assert env["ZAP_AUTH_HEADER_VALUE"] == "Bearer s3cret" and env["ZAP_AUTH_HEADER"] == "Authorization"
+    assert "ZAP_AUTH_HEADER_VALUE" in args and not any("s3cret" in a for a in args)
 
 
 def test_zap_without_http_targets_is_skipped(tmp_path, capsys):

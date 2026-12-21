@@ -49,6 +49,8 @@ Resolution order:
 | `PORTAINER_TLS_FINGERPRINT` | Pinned SHA-256 of the certificate (`AB:CD:…` or plain hex). |
 | `PORTAINER_ENDPOINT_ID` | Portainer environment ID, when there are several. |
 | `PORTAINER_VERIFY_TLS` | `true` to validate against the system CAs even if a fingerprint is set. Without a fingerprint the CAs are always used. |
+| `STACKSHIP_ZAP_AUTH` | Value ZAP sends to the local app to scan behind login, e.g. `Bearer <token>`. Sent only to the local app. Never put it in `stackship.json`. |
+| `STACKSHIP_ZAP_AUTH_HEADER` | Header name for that value. Default: `Authorization` (use `Cookie` for session cookies). |
 | `STACKSHIP_ENV_FILE` | Path that replaces `env_deploy_file` (the action uses it to keep secrets out of the build context). |
 
 ## Project files

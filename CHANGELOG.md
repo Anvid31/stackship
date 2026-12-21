@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Scan behind login: `STACKSHIP_ZAP_AUTH` (and `STACKSHIP_ZAP_AUTH_HEADER`) make ZAP
+  send a test credential to the local app.
+
 ## [1.0.1] - 2026-12-20
 
 ### Changed
