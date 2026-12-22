@@ -99,7 +99,8 @@ stackship scan
 
 Builds, runs the stack locally, scans it, then stops it. Report:
 `.stackship/reports/<version>/summary.html` for the user, `summary.json` for you
-(`results[].blocking` is what must be fixed). On findings:
+(`results[].blocking` is what must be fixed). `stackship ui` lets the user browse every
+version; it runs until Ctrl+C, so give them the command instead of running it. On findings:
 
 1. **Fixable CVE** → upgrade the base image or the dependency and rerun.
 2. **Accepted risk / false positive** → `.trivyignore` line with a comment that says
