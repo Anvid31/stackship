@@ -411,3 +411,45 @@ def test_diff(repo, server, monkeypatch, capsys):
         state.stacks[1]["file"] = broken
         assert cli.main(["diff", "-C", str(repo)]) == 1
         assert "not a valid compose file" in capsys.readouterr().err
+
+
+def test_logs(repo, server, monkeypatch, capsys):
+    state, url = server
+    monkeypatch.setenv("PORTAINER_URL", url)
+    monkeypatch.setenv("PORTAINER_API_KEY", API_KEY)
+
+    def logs(*extra):
+        code = cli.main(["logs", *extra, "-C", str(repo)])
+        captured = capsys.readouterr()
+        return code, captured.out, captured.err
+
+    code, _, err = logs()
+    assert code == 1 and "does not exist" in err
+
+    v1 = head(repo)
+    state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
+    assert deploy(repo) == 0
+    capsys.readouterr()
+    state.calls.clear()
+    state.log_tails.clear()
+
+    code, out, _ = logs()
+    assert code == 0 and out.count("boom") == 3
+    assert state.log_tails == [("cache-id", "100"), ("migrate-id", "100"), ("web-id", "100")]
+
+    state.log_tails.clear()
+    code, out, _ = logs("web", "-n", "5")
+    assert code == 0 and "---- web: Up" in out and "cache" not in out
+    assert state.log_tails == [("web-id", "5")]
+
+    code, _, err = logs("web", "nope")
+    assert code == 1 and "nope" in err and "cache, migrate, web" in err
+
+    state.unreadable_logs.add("cache-id")
+    code, out, _ = logs()
+    assert code == 1 and "could not read them" in out and out.count("boom") == 2
+    assert {method for method, _ in state.calls} == {"GET"}
+
+    for bad in ("0", "-1", "x"):
+        with pytest.raises(SystemExit):
+            logs("--tail", bad)

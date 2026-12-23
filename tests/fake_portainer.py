@@ -21,6 +21,8 @@ class State:
         self.unhealthy = set()    # services reported as exited
         self.deploy_statuses = []  # stack Status values that successive GET /api/stacks report
         self.calls = []
+        self.log_tails = []       # (container, tail) of each logs request
+        self.unreadable_logs = set()  # containers whose logs answer 500
         self.pending_images = []  # images that the next upload "contains"
 
 
@@ -118,6 +120,10 @@ def make_handler(state: State):
                                     "Labels": {"com.docker.compose.service": svc}})
                 return self._send(200, out)
             if method == "GET" and p.endswith("/logs"):
+                cid = p.split("/")[2]
+                state.log_tails.append((cid, q["tail"][0]))
+                if cid in state.unreadable_logs:
+                    return self._send(500, {"message": "logging driver does not support reading"})
                 return self._send(200, raw=b"\x01\x00\x00\x00\x00\x00\x00\x05boom\n")
             return self._send(404, {"message": f"no docker route {method} {p}"})
 

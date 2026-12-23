@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `stackship logs [SERVICE...]`: recent logs of the stack's containers on the server.
+
 ## [1.3.0] - 2026-12-23
 
 ### Added

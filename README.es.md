@@ -56,6 +56,7 @@ stackship diff         # qué cambiaría un despliegue en el stack del servidor;
 stackship scan         # build + smoke test + Trivy + ZAP, sin desplegar
 stackship              # los mismos controles que scan y, si pasan, despliega
 stackship status       # versión actual y anterior, seguridad, contenedores
+stackship logs         # últimas líneas de los contenedores en el servidor (-n = líneas)
 stackship rollback     # vuelve a la versión anterior
 stackship ui           # informes de seguridad de cada versión en el navegador (solo lectura)
 ```
