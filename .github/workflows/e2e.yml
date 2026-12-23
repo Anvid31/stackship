@@ -70,7 +70,14 @@ jobs:
         working-directory: examples/demo-app
         run: |
           v1=$(git rev-parse --short HEAD)
-          git commit -q --allow-empty -m v2
+          # v2 also changes the compose file: the rollback has to undo that too
+          python -c "
+          import yaml
+          c = yaml.safe_load(open('docker-compose.yml'))
+          c['services']['web']['labels'] = {'e2e.version': 'v2'}
+          yaml.safe_dump(c, open('docker-compose.yml', 'w'))"
+          git commit -qam v2
+          label() { docker ps -q --filter "label=e2e.version=v2" | wc -l; }
           # Server and local machine are the same host here, so v1 already holds port 8000
           # and a second local smoke test cannot start: reuse the image and skip that phase.
           v2=$(git rev-parse --short HEAD)
@@ -78,10 +85,12 @@ jobs:
           running() { docker ps --format '{{.Image}}' | grep -x "stackship-demo-web:$1"; }
           stackship deploy --skip-local --skip-security
           running "$v2"
+          [ "$(label)" -eq 1 ]
           stackship status | tee status.txt
           grep -q "previous version" status.txt
           stackship rollback
           running "$v1"
+          [ "$(label)" -eq 0 ]
           curl -sf http://127.0.0.1:8000/health
 
       - name: Security reports

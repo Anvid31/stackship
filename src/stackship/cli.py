@@ -18,6 +18,7 @@ Reads the project's compose file and runs the whole flow, with no per-project te
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import getpass
 import gzip
@@ -30,13 +31,14 @@ import socket
 import sys
 import time
 import urllib.parse
+import zlib
 from pathlib import Path
 
 import yaml
 
 from . import __version__, ui
 from .common import DeployError, info, run, step, warn
-from .compose import LOCAL_ORIGIN, dump_stack, generate_stack, resolve_variables, slug
+from .compose import LOCAL_ORIGIN, analyse_deployed, dump_stack, generate_stack, resolve_variables, slug
 from .portainer import Portainer, env_dict, env_list, normalize_fingerprint, tls_fingerprint
 from .security import SEC_DEFAULTS, Scan, prune_old_reports, security_config
 
@@ -401,11 +403,42 @@ def check_server(cfg, pt, analysis, host):
     return ok
 
 
+def read_history(env):
+    """{version: stack file} of the versions that were replaced, oldest first."""
+    value = env.get("DEPLOY_HISTORY")
+    if not value:
+        return {}
+    try:
+        history = json.loads(gzip.decompress(base64.b64decode(value)))
+        if isinstance(history, dict):
+            return history
+    except (ValueError, OSError, EOFError, zlib.error):
+        pass
+    warn("DEPLOY_HISTORY in the Portainer stack is damaged; the stack files of old versions are lost.")
+    return {}
+
+
+def pack_history(history, limit):
+    """Newest `limit` versions, in a value that fits in one environment variable (128 KiB on Linux)."""
+    items = list(history.items())[-limit:]
+    while items:
+        value = base64.b64encode(gzip.compress(json.dumps(dict(items)).encode(), mtime=0)).decode()
+        if len(value) <= 100_000:
+            return value
+        items.pop(0)
+    return ""
+
+
 def apply_version(cfg, pt, stack, content, env, tag):
     previous = env.get("DEPLOY_TAG")
     env = dict(env)
     if previous and previous != tag:
         env["DEPLOY_PREV_TAG"] = previous
+        if stack:  # rollback needs the stack file of each version, not only its images
+            history = read_history(env)
+            history.pop(previous, None)
+            history[previous] = pt.stack_file(stack["Id"])
+            env["DEPLOY_HISTORY"] = pack_history(history, cfg["keep_versions"] if cfg["keep_versions"] > 0 else 20)
     env["DEPLOY_TAG"] = tag
     if stack:
         step(f"Updating stack '{cfg['stack_name']}': {previous or '?'} -> {tag}")
@@ -605,6 +638,7 @@ def cmd_deploy(args):
 
     stack = pt.stack(cfg["stack_name"])
     server_env = env_dict(stack.get("Env")) if stack else {}
+    server_file = pt.stack_file(stack["Id"]) if stack else None
     env, origin, missing = resolve_variables(cfg, analysis, server_env, args.env_override)
     if missing:
         raise DeployError(f"Variables without a value: {', '.join(missing)}. "
@@ -631,10 +665,12 @@ def cmd_deploy(args):
     if not ok:
         if previous and previous != tag and args.auto_rollback:
             step(f"Automatic rollback to {previous}")
-            stack = pt.stack(cfg["stack_name"])
-            apply_version(cfg, pt, stack, pt.stack_file(stack["Id"]), env_dict(stack.get("Env")), previous)
-            check_server(cfg, pt, analysis, host)
-            print(f"\n!! Version {tag} failed; the server is back on {previous}.")
+            # exactly what was running before: stack file and variables
+            apply_version(cfg, pt, stack, server_file, server_env, previous)
+            if check_server(cfg, pt, analyse_deployed(cfg, server_file), host):
+                print(f"\n!! Version {tag} failed; the server is back on {previous}.")
+            else:
+                print(f"\n!! Version {tag} failed, and {previous} is not healthy after the rollback either.")
         else:
             print("\n!! The deployment has problems on the server.")
             if previous and previous != tag:
@@ -652,7 +688,6 @@ def cmd_rollback(args):
     cfg = load_project(Path(args.dir).resolve())
     target = resolve_target(read_global(), args.target or cfg["target"])
     confirm_if_needed(target, cfg, args.yes)
-    analysis = generate_stack(cfg)
     pt = Portainer(target)
     pt.connect()
     stack = pt.stack(cfg["stack_name"])
@@ -662,11 +697,21 @@ def cmd_rollback(args):
     version = args.version or env.get("DEPLOY_PREV_TAG")
     if not version:
         raise DeployError("No previous version recorded. Pass one: stackship rollback <version>")
+    content = read_history(env).get(version) if version != env.get("DEPLOY_TAG") else None
+    if not content:
+        content = pt.stack_file(stack["Id"])
+        if version != env.get("DEPLOY_TAG"):
+            warn(f"The stack file of {version} was not recorded; using the current one with the images of {version}.")
+    analysis = analyse_deployed(cfg, content)
+    missing = [k for k, optional in analysis["vars"].items() if not optional and k not in env]
+    if missing:
+        raise DeployError(f"Version {version} needs variables that the stack no longer has: {', '.join(missing)}. "
+                          "Add them to the Portainer stack.")
     for repo in analysis["built"].values():
         if not pt.image_exists(f"{repo}:{version}"):
             raise DeployError(f"Image {repo}:{version} is no longer on the server.")
     env["DEPLOY_SCAN"] = f"rollback to {version}: see .stackship/reports/{version}"
-    apply_version(cfg, pt, stack, pt.stack_file(stack["Id"]), env, version)
+    apply_version(cfg, pt, stack, content, env, version)
     host = urllib.parse.urlparse(target["portainer_url"]).hostname
     return 0 if check_server(cfg, pt, analysis, host) else 2
 

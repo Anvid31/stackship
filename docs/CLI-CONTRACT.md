@@ -15,7 +15,7 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 | `stackship ui` | Opens a local page with the security reports of every scanned version. Read-only, served on `127.0.0.1` until Ctrl+C. | no |
 | `stackship` / `stackship deploy` | Everything in `scan`, then uploads the images and creates/updates the stack, checks it on the server and prunes old versions. | yes |
 | `stackship status` | Current and previous version, security result, containers, versions available on the server. | reads only |
-| `stackship rollback [VERSION]` | Redeploys the previous version (or `VERSION`) without uploading anything. | yes |
+| `stackship rollback [VERSION]` | Redeploys the previous version (or `VERSION`) with its own stack file, without uploading anything. Variables keep their current values. | yes |
 
 ## Flags
 
@@ -35,7 +35,7 @@ Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 | `--keep-local` | deploy, scan | Leave the local containers running. |
 | `--port N` | ui | Local port. Default: any free port. |
 | `--no-open` | ui | Print the URL without opening a browser. |
-| `--auto-rollback` | deploy | If the new version is unhealthy on the server, go back automatically. |
+| `--auto-rollback` | deploy | If the new version is unhealthy on the server, go back automatically to the previous stack file, images and variables. |
 | `--env-override` | deploy | `.env.deploy` replaces variables already set on the server. |
 
 ## Servers
