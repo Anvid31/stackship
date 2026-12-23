@@ -13,6 +13,7 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 | `stackship plan` | Shows what was detected (built/external images, ports, profiles, warnings), where each variable comes from, and the exact stack that would be sent. | no |
 | `stackship diff` | Compares the stack on the server with the one a deploy would send: a diff of the stack file, plus the names of the variables that are new, changed, missing, kept or unused. Variable values are never shown, but values written directly in the compose file are. Doesn't compare the code inside the images. | reads only |
 | `stackship scan` | Trivy (code) → build → Trivy (images) → local smoke test → ZAP. Writes the report. | no |
+| `stackship scan --url URL` | Only ZAP, against a published app: follows its links and checks the responses, without attacking. Doesn't build, run Trivy or scan the API. Uses the project's ZAP policy and `.zap/rules.tsv`; the report goes to `.stackship/reports/url-<host>-<date>/`. | requests to the app |
 | `stackship ui` | Opens a local page with the security reports of every scanned version. Read-only, served on `127.0.0.1` until Ctrl+C. | no |
 | `stackship` / `stackship deploy` | Everything in `scan`, then uploads the images and creates/updates the stack, checks it on the server and prunes old versions. | yes |
 | `stackship status` | Current and previous version, security result, containers, versions available on the server. | reads only |
@@ -34,7 +35,8 @@ Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 | `--allow-vulns "REASON"` | deploy | Deploy despite blocking findings. Reason + author (git email or `GITHUB_ACTOR`) go to the report and to the stack's `DEPLOY_SCAN` variable. |
 | `--skip-security` | deploy | No Trivy or ZAP (recorded as `disabled`). |
 | `--no-trivy` / `--no-zap` | deploy, scan | Skip one tool. |
-| `--full` | deploy, scan | ZAP active scan instead of baseline. |
+| `--full` | deploy, scan | ZAP active scan instead of baseline. With `--url` it attacks the published app and may change its data: it always asks you to type the domain, so it needs a terminal. |
+| `--url URL` | scan | Scan this published app instead of the local copy. Not with `--no-zap`, `--tag` or `--keep-local`. `zap_mode: full` in `stackship.json` is ignored here; only `--full` attacks. |
 | `--skip-local` | deploy | Don't build or start locally (Trivy still runs; ZAP can't). |
 | `--keep-local` | deploy, scan | Leave the local containers running. |
 | `--port N` | ui | Local port. Default: any free port. |
@@ -59,6 +61,8 @@ Resolution order:
 | `PORTAINER_VERIFY_TLS` | `true` to validate against the system CAs even if a fingerprint is set. Without a fingerprint the CAs are always used. |
 | `STACKSHIP_ZAP_AUTH` | Value ZAP sends to the local app to scan behind login, e.g. `Bearer <token>`. Sent only to the local app. Never put it in `stackship.json`. |
 | `STACKSHIP_ZAP_AUTH_HEADER` | Header name for that value. Default: `Authorization` (use `Cookie` for session cookies). |
+| `STACKSHIP_ZAP_URL_AUTH` | The same, for `scan --url`: sent to that host (and hosts whose name contains it). `STACKSHIP_ZAP_AUTH` is never sent there. |
+| `STACKSHIP_ZAP_URL_AUTH_HEADER` | Header name for that value. Default: `Authorization`. |
 | `STACKSHIP_ENV_FILE` | Path that replaces `env_deploy_file` (the action uses it to keep secrets out of the build context). |
 
 ## Project files
@@ -112,7 +116,7 @@ Other failures (configuration, connection) print `ERROR: …` on stderr and may 
 
 ## Without a terminal
 
-`setup`, and `deploy`/`rollback` on servers with confirmation, ask questions. With no
+`setup`, `scan --url --full`, and `deploy`/`rollback` on servers with confirmation, ask questions. With no
 interactive input (CI, AI agents) they stop with exit code `1` and change nothing.
 `--yes` skips the deploy confirmation: use it only if the person responsible approved
 that deployment.

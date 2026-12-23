@@ -4,6 +4,7 @@
   misconfigurations (Dockerfile); and every built image -> OS packages and libraries.
 - ZAP (ghcr.io/zaproxy): DAST against the app running locally: baseline (passive) or
   full (active) on every HTTP port, plus an API scan when the service exposes OpenAPI.
+  `scan --url` points it at a published app instead.
 
 Results are printed, saved per version in .stackship/reports/<version>/ (each tool's
 JSON/HTML + summary.html and summary.json) and evaluated against the project's policy.
@@ -19,8 +20,10 @@ import platform
 import shutil
 import subprocess
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .common import info, warn
 
@@ -65,10 +68,14 @@ def security_config(project_cfg: dict) -> dict:
     return sec
 
 
-def zap_auth():
+LOCAL_AUTH = "STACKSHIP_ZAP_AUTH"
+URL_AUTH = "STACKSHIP_ZAP_URL_AUTH"     # separate, so the local credential never reaches a published app
+
+
+def zap_auth(var=LOCAL_AUTH):
     """(header, value) for authenticated scans, or None. Environment only: a token never goes in stackship.json."""
-    value = os.environ.get("STACKSHIP_ZAP_AUTH", "").strip()
-    return (os.environ.get("STACKSHIP_ZAP_AUTH_HEADER") or "Authorization", value) if value else None
+    value = os.environ.get(var, "").strip()
+    return (os.environ.get(f"{var}_HEADER") or "Authorization", value) if value else None
 
 
 class Scan:
@@ -82,6 +89,7 @@ class Scan:
         if self.dir.exists():
             shutil.rmtree(self.dir, ignore_errors=True)
         self.dir.mkdir(parents=True, exist_ok=True)
+        self.auth_var, self.auth_site = LOCAL_AUTH, "host.docker.internal"
         self.results = []   # dicts: tool, target, status, summary, findings, report
 
     # ------------------------------------------------------------------ Trivy
@@ -183,22 +191,9 @@ class Scan:
         if not targets:
             warn("ZAP: no published HTTP ports to scan (skipped).")
             return
-        if platform.system() != "Windows":
-            os.chmod(self.dir, 0o777)  # noqa: S103 - the ZAP container writes as user 'zap'
-        rules = self.base / ".zap" / "rules.tsv"
-        if rules.is_file():
-            shutil.copy(rules, self.dir / "rules.tsv")
-
-        if zap_auth():
-            info(f"ZAP: authenticated scan, sending the {zap_auth()[0]} header from STACKSHIP_ZAP_AUTH.")
-
+        self._zap_prepare()
         for svc, port, path in targets:
-            url = f"http://host.docker.internal:{port}{path}"
-            script = "zap-full-scan.py" if self.sec["zap_mode"] == "full" else "zap-baseline.py"
-            args = [script, "-t", url, "-m", str(self.sec["zap_minutes"]), "-I"]
-            if self.sec["zap_ajax_spider"]:
-                args.append("-j")
-            self._zap_run(f"ZAP {self.sec['zap_mode']}", f"{svc} :{port}{path}", f"zap-{svc}-{port}", args)
+            self._zap_spider(f"http://host.docker.internal:{port}{path}", f"{svc} :{port}{path}", f"zap-{svc}-{port}")
 
             spec = self.sec["zap_api_specs"].get(svc) or detect_openapi(port)
             if spec:
@@ -206,16 +201,39 @@ class Scan:
                         "-O", f"http://host.docker.internal:{port}", "-I"]
                 self._zap_run("ZAP API", f"{svc} :{port}{spec}", f"zap-api-{svc}-{port}", args)
 
+    def zap_url(self, url):
+        """A published app. No API scan here: zap-api-scan.py always attacks, even in baseline mode."""
+        self.auth_var, self.auth_site = URL_AUTH, urlsplit(url).hostname
+        self._zap_prepare()
+        self._zap_spider(url, url, "zap-url")
+
+    def _zap_prepare(self):
+        if platform.system() != "Windows":
+            os.chmod(self.dir, 0o777)  # noqa: S103 - the ZAP container writes as user 'zap'
+        rules = self.base / ".zap" / "rules.tsv"
+        if rules.is_file():
+            shutil.copy(rules, self.dir / "rules.tsv")
+        auth = zap_auth(self.auth_var)
+        if auth:
+            info(f"ZAP: authenticated scan, sending the {auth[0]} header from {self.auth_var}.")
+
+    def _zap_spider(self, url, target, name):
+        script = "zap-full-scan.py" if self.sec["zap_mode"] == "full" else "zap-baseline.py"
+        args = [script, "-t", url, "-m", str(self.sec["zap_minutes"]), "-I"]
+        if self.sec["zap_ajax_spider"]:
+            args.append("-j")
+        self._zap_run(f"ZAP {self.sec['zap_mode']}", target, name, args)
+
     def _zap_run(self, tool, target, name, args):
         args = args + ["-J", f"{name}.json", "-r", f"{name}.html"]
         if (self.dir / "rules.tsv").is_file():
             args += ["-c", "rules.tsv"]
-        env, auth_args, auth = None, [], zap_auth()
+        env, auth_args, auth = None, [], zap_auth(self.auth_var)
         if auth:
             # ZAP reads these itself. `-e NAME` without a value keeps the token out of the command line.
-            # SITE limits the header to the local app, so it isn't sent to third-party hosts.
+            # SITE limits the header to the scanned app, so it isn't sent to third-party hosts.
             env = dict(os.environ, ZAP_AUTH_HEADER=auth[0], ZAP_AUTH_HEADER_VALUE=auth[1],
-                       ZAP_AUTH_HEADER_SITE="host.docker.internal")
+                       ZAP_AUTH_HEADER_SITE=self.auth_site)
             for var in ("ZAP_AUTH_HEADER", "ZAP_AUTH_HEADER_VALUE", "ZAP_AUTH_HEADER_SITE"):
                 auth_args += ["-e", var]
         cmd = ["--add-host=host.docker.internal:host-gateway", *auth_args,
@@ -303,7 +321,7 @@ class Scan:
                   f"{' + secrets' if self.sec['trivy_secrets_block'] else ''}"
                   f"{' + config' if self.sec['trivy_misconfig_block'] else ''} · "
                   f"ZAP blocks: {self.sec['zap_fail_on']} or above ({self.sec['zap_mode']}"
-                  f"{', authenticated' if zap_auth() else ''})")
+                  f"{', authenticated' if zap_auth(self.auth_var) else ''})")
         exception = (f'<p class="exc">Deployed with blocking findings, authorized with --allow-vulns: '
                      f'{html.escape(allowed_by)}</p>') if allowed_by else ""
         overall = self.overall_status()
@@ -404,6 +422,19 @@ def detect_openapi(port):
         except Exception:  # noqa: S112 - probing candidates, failures are expected
             continue
     return None
+
+
+def redirect_origin(url):
+    """Origin the URL ends up at if it isn't its own, or None. ZAP doesn't leave the origin it is given."""
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:  # noqa: S310 - http(s) checked by the caller
+            final = r.geturl()
+    except urllib.error.HTTPError as e:
+        final = e.geturl()
+    except Exception:  # certificate, DNS...: ZAP reports it if it can't get there either
+        return None
+    old, new = urlsplit(url), urlsplit(final)
+    return None if (old.scheme, old.netloc) == (new.scheme, new.netloc) else f"{new.scheme}://{new.netloc}"
 
 
 def prune_old_reports(base, keep=20):

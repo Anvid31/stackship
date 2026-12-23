@@ -78,6 +78,7 @@ stackship              # the same checks as scan, then deploy
 | `stackship` | Full flow; the version is the git commit |
 | `stackship diff` | What a deploy would change in the stack on the server; changes nothing |
 | `stackship scan [--full]` | Local tests and security only; exit code 3 if something blocks. `--full` = ZAP active scan |
+| `stackship scan --url URL` | Passive ZAP scan of an app that is already published |
 | `stackship ui` | Browse the security reports of every scanned version in a local, read-only page |
 | `stackship --allow-vulns "reason"` | Deploy despite blocking findings; reason and author are recorded |
 | `stackship --auto-rollback` | If the new version is unhealthy on the server, go back automatically |
@@ -139,7 +140,7 @@ For agents and scripts, `plan`, `diff` and `status` accept `--json`, and every s
 | App running | **ZAP baseline** | Security headers, cookies, information disclosure… on every published HTTP port |
 | App running | **ZAP API scan** | Every endpoint, when the service exposes OpenAPI/Swagger (auto-detected) |
 
-Everything runs against your **local** copy, so ZAP's active mode (`--full`, which
+By default everything runs against your **local** copy, so ZAP's active mode (`--full`, which
 sends SQLi/XSS payloads) only touches your local database.
 
 **Default policy** (configurable in `stackship.json` → `security`):
@@ -178,6 +179,12 @@ Good to know:
   `STACKSHIP_ZAP_AUTH_HEADER=Cookie`). There is no login flow, so use a token that
   outlives the scan, and check the report lists your protected URLs: an expired
   token doesn't fail the scan.
+- **Published apps:** `stackship scan --url https://app.example.com` checks what your local
+  copy can't show: the headers, cookies and TLS redirects your reverse proxy adds. It is passive,
+  but it does follow links, so with a credential use a test account with few permissions.
+  That credential goes in `STACKSHIP_ZAP_URL_AUTH`; the local one is never sent there.
+  Adding `--full` sends real attacks that can change data: it asks you to type the domain
+  first. Only scan apps you are authorized to test.
 - **Trivy needs internet** the first time and to update its database. Behind a
   proxy that blocks it you'll get an `ERROR`, and the deploy stops.
 - **Secrets in git history** aren't detected (only the current code). If one was

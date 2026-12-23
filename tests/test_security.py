@@ -136,3 +136,43 @@ def test_prune_old_reports(tmp_path):
     security.prune_old_reports(tmp_path)
     left = sorted(p.name for p in reports.iterdir())
     assert len(left) == 20 and "v0" not in left and "v24" in left
+
+
+def test_zap_url_uses_its_own_credential_and_never_the_api_scan(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(security, "docker_run", lambda args, timeout=None, env=None: calls.append((args, env)) or (3, ""))
+    monkeypatch.setenv("STACKSHIP_ZAP_AUTH", "Bearer local")
+    monkeypatch.delenv("STACKSHIP_ZAP_URL_AUTH", raising=False)
+    _scan(tmp_path, zap_api_specs={"web": "/openapi.json"}).zap_url("https://app.example.com/x")
+    monkeypatch.setenv("STACKSHIP_ZAP_URL_AUTH", "Bearer public")
+    _scan(tmp_path).zap_url("https://app.example.com/x")
+    (anon_args, anon_env), (args, env) = calls  # one call each: no zap-api-scan.py
+    assert anon_env is None and "-e" not in anon_args
+    assert "zap-baseline.py" in args and "https://app.example.com/x" in args
+    assert env["ZAP_AUTH_HEADER_VALUE"] == "Bearer public" and env["ZAP_AUTH_HEADER_SITE"] == "app.example.com"
+    assert not any("Bearer" in a for a in args)
+
+
+def test_redirect_origin():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            port = self.server.server_port
+            to = {"/away": f"http://localhost:{port}/end", "/same": "/end"}.get(self.path)
+            self.send_response(302 if to else 404)
+            if to:
+                self.send_header("Location", to)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as srv:
+        Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_port}"
+        assert security.redirect_origin(f"{base}/away") == f"http://localhost:{srv.server_port}"
+        assert security.redirect_origin(f"{base}/same") is None
+        srv.shutdown()
+    assert security.redirect_origin(base) is None  # nobody answers: ZAP reports it

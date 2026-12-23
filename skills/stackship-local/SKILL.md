@@ -119,6 +119,11 @@ credential of the **local** app (`Bearer <token>`; for a cookie also
 `STACKSHIP_ZAP_AUTH_HEADER=Cookie`). An expired token doesn't fail the scan, so check
 that the ZAP report lists the protected URLs.
 
+To check an app that is already published, `stackship scan --url https://…` runs a passive
+ZAP scan (no build, no Trivy); its credential goes in `STACKSHIP_ZAP_URL_AUTH`. Use only a
+URL the user gave you and is authorized to test. Never answer the `--full` prompt for them:
+it attacks the live app, so give them the command to run.
+
 Only the user can decide to override with `--allow-vulns "reason"`; never propose
 it before a real fix was considered. The reason and author are recorded.
 

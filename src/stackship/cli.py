@@ -49,7 +49,7 @@ from .compose import (
     slug,
 )
 from .portainer import Portainer, env_dict, env_list, normalize_fingerprint, tls_fingerprint
-from .security import SEC_DEFAULTS, Scan, prune_old_reports, security_config
+from .security import SEC_DEFAULTS, URL_AUTH, Scan, prune_old_reports, redirect_origin, security_config, zap_auth
 
 GLOBAL_DIR = Path.home() / ".stackship"
 GLOBAL_CFG = GLOBAL_DIR / "config.json"
@@ -610,8 +610,44 @@ def evaluate_security(cfg, scan, allowed, deploying):
     return status
 
 
+def scan_url(cfg, args):
+    """ZAP against a published app: passive, unless --full is given here and confirmed."""
+    if args.no_zap or args.tag or args.keep_local:
+        raise DeployError("--url only runs ZAP: it can't be combined with --no-zap, --tag or --keep-local.")
+    url = urllib.parse.urlsplit(args.url)
+    try:
+        valid = url.scheme in ("http", "https") and url.hostname and url.port != 0
+    except ValueError:  # port out of range
+        valid = False
+    if not valid or re.search(r"\s", args.url):
+        raise DeployError("--url needs a full address, like https://app.example.com")
+    if "@" in url.netloc:
+        raise DeployError(f"Don't put credentials in the URL, the reports would show them: use {URL_AUTH}.")
+    host = url.hostname
+    if args.full:
+        warn(f"--full sends real attacks (SQL injection, XSS...) to {host}: it can change or delete data and "
+             "trigger alerts. Only for apps you are authorized to test.")
+        if input(f"    Type the domain ({host}) to continue: ").strip().lower() != host:
+            raise DeployError("Wrong confirmation; nothing was scanned.")
+    if url.scheme == "http" and zap_auth(URL_AUTH):
+        warn(f"The credential in {URL_AUTH} will travel unencrypted (http).")
+    other = redirect_origin(args.url)
+    if other:
+        warn(f"{args.url} redirects to {other}, which ZAP will not scan. If the app is there, use --url {other}")
+    # zap_mode from stackship.json is meant for the local copy: it never starts an attack here.
+    sec = dict(cfg["sec"], zap_mode="full" if args.full else "baseline")
+    tag = re.sub(r"[^A-Za-z0-9_.-]", "-", f"url-{host}")[:100] + time.strftime("-%Y%m%d-%H%M%S")
+    step(f"Security: ZAP ({sec['zap_mode']}) against {args.url}")
+    scan = Scan(cfg["_base"], tag, sec)
+    scan.zap_url(args.url)
+    return scan
+
+
 def cmd_scan(args):
     cfg = load_project(Path(args.dir).resolve())
+    if args.url:
+        status = evaluate_security(cfg, scan_url(cfg, args), None, deploying=False)
+        return 3 if status in ("fail", "error") else 0
     analysis = generate_stack(cfg)
     show_analysis(cfg, analysis)
     tag = compute_tag(cfg, args.tag)
@@ -956,6 +992,8 @@ def build_parser():
     sc.add_argument("-C", "--dir", default=".")
     sc.add_argument("--tag", help="version (default: git commit)")
     sc.add_argument("--keep-local", action="store_true", help="leave the local containers running")
+    sc.add_argument("--url", help="scan a published app with ZAP instead of the local copy "
+                                  "(passive; --full attacks it, after confirmation)")
     security_args(sc)
     sc.set_defaults(fn=cmd_scan)
 

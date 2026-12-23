@@ -453,3 +453,52 @@ def test_logs(repo, server, monkeypatch, capsys):
     for bad in ("0", "-1", "x"):
         with pytest.raises(SystemExit):
             logs("--tail", bad)
+
+
+def test_scan_url(repo, monkeypatch, capsys):
+    scanned = []
+
+    def zap_url(self, url):
+        scanned.append((url, self.sec["zap_mode"], self.tag))
+        self.results.append({"tool": "ZAP", "target": url, "status": zap_url.status, "summary": "",
+                             "findings": [], "report": None})
+
+    monkeypatch.setattr(cli.Scan, "zap_url", zap_url)
+    monkeypatch.setattr(cli, "redirect_origin", lambda url: "https://www.example.com")
+    monkeypatch.setenv("STACKSHIP_ZAP_URL_AUTH", "Bearer s3cret")
+    # "full" in the project settings is for the local copy: a published app is never attacked because of it
+    (repo / "stackship.json").write_text(json.dumps({"security": {"zap_mode": "full"}}))
+
+    def scan(url, *extra):
+        return cli.main(["scan", "-C", str(repo), "--url", url, *extra])
+
+    zap_url.status = "warn"
+    assert scan("http://example.com") == 0
+    out = capsys.readouterr().out
+    assert scanned[0][:2] == ("http://example.com", "baseline") and scanned[0][2].startswith("url-example.com-")
+    assert (repo / ".stackship" / "reports" / scanned[0][2] / "summary.json").is_file()
+    assert "unencrypted" in out and "--url https://www.example.com" in out and "s3cret" not in out
+    zap_url.status = "fail"
+    assert scan("https://example.com") == 3
+    zap_url.status = "error"
+    assert scan("https://example.com") == 3
+
+    scanned.clear()
+    for bad in ("example.com", "ftp://example.com", "https://", "https://user:pw@example.com",
+                "https://example.com:99999", "https://exa mple.com"):
+        assert scan(bad) == 1
+    for flag in (["--no-zap"], ["--keep-local"], ["--tag", "v1"]):
+        assert scan("https://example.com", *flag) == 1
+
+    def no_terminal(_prompt):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_terminal)
+    assert scan("https://example.com", "--full") == 1
+    monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
+    assert scan("https://example.com", "--full") == 1
+    assert scanned == []
+    monkeypatch.setattr("builtins.input", lambda _prompt: "example.com")
+    zap_url.status = "ok"
+    assert scan("https://example.com", "--full") == 0
+    assert scanned[0][1] == "full"
