@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 ## [Unreleased]
 
 ### Added
+- `stackship diff`: what a deploy would change in the stack on the server, with `--json`.
 - `stackship ui`: a local, read-only page with the security reports of every scanned version.
 
 ### Fixed

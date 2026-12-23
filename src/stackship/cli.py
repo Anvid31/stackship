@@ -38,7 +38,16 @@ import yaml
 
 from . import __version__, ui
 from .common import DeployError, info, run, step, warn
-from .compose import LOCAL_ORIGIN, analyse_deployed, dump_stack, generate_stack, resolve_variables, slug
+from .compose import (
+    LOCAL_ORIGIN,
+    analyse_deployed,
+    diff_stacks,
+    dump_stack,
+    generate_stack,
+    read_env_file,
+    resolve_variables,
+    slug,
+)
 from .portainer import Portainer, env_dict, env_list, normalize_fingerprint, tls_fingerprint
 from .security import SEC_DEFAULTS, Scan, prune_old_reports, security_config
 
@@ -48,6 +57,7 @@ PROJECT_CFG = "stackship.json"
 WORK_DIR = ".stackship"
 COMPOSE_NAMES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"]
 ENV_TARGET = "env"
+STACKSHIP_VARS = {"DEPLOY_TAG", "DEPLOY_PREV_TAG", "DEPLOY_SCAN", "DEPLOY_HISTORY"}
 
 PROJECT_DEFAULTS = {
     "stack_name": None,            # default: folder name
@@ -748,6 +758,51 @@ def cmd_status(args):
     return 0
 
 
+def cmd_diff(args):
+    cfg = load_project(Path(args.dir).resolve())
+    target = resolve_target(read_global(), args.target or cfg["target"])
+    analysis = generate_stack(cfg)
+    show_analysis(cfg, analysis)
+    pt = Portainer(target)
+    pt.connect()
+    stack = pt.stack(cfg["stack_name"])
+    server_env = env_dict(stack.get("Env")) if stack else {}
+    diff = diff_stacks(pt.stack_file(stack["Id"]) if stack else None, analysis["stack"])
+    env, origin, missing = resolve_variables(cfg, analysis, server_env, args.env_override)
+    deploy_vals = read_env_file(cfg["_base"] / cfg["env_deploy_file"])
+    # Names only, never values
+    variables = {
+        "new": [k for k in analysis["vars"] if k in env and k not in server_env],
+        "changed": [k for k in analysis["vars"] if k in server_env and env[k] != server_env[k]],
+        "missing": missing,
+        "kept": [k for k in analysis["vars"] if k in server_env and k in deploy_vals
+                 and env[k] == server_env[k] != deploy_vals[k]],
+        "unused": [k for k in server_env if k not in analysis["vars"] and k not in STACKSHIP_VARS],
+    }
+    changes = bool(diff["text"] or variables["new"] or variables["changed"] or missing)
+    args.result = {"stack_name": cfg["stack_name"], "target": target["name"], "exists": bool(stack),
+                   "version": server_env.get("DEPLOY_TAG"), "changes": changes,
+                   "services": diff["services"], "sections": diff["sections"], "variables": variables}
+
+    step(f"'{cfg['stack_name']}' on '{target['name']}': "
+         + (f"version {server_env.get('DEPLOY_TAG', '?')}" if stack else "the stack does not exist yet"))
+    if args.json:
+        return 0
+    print(diff["text"] or "    The stack file does not change.")
+    notes = {"new": "", "changed": f"replaced with the value in {cfg['env_deploy_file']}",
+             "missing": f"no value: the deploy will stop (set it in {cfg['env_deploy_file']} or in Portainer)",
+             "kept": f"{cfg['env_deploy_file']} has another value; the server's is kept without --env-override",
+             "unused": "on the server, but the stack no longer uses it"}
+    if any(variables.values()):
+        step("Stack variables (values are not shown)")
+        for kind, names in variables.items():
+            for k in names:
+                info(f"{kind:<8} {k:<28} <- {notes[kind] or origin[k]}")
+    if analysis["built"]:
+        info("Code changes inside the images you build are not compared.")
+    return 0
+
+
 def cmd_ui(args):
     return ui.serve(args.dir, args.port, not args.no_open)
 
@@ -881,6 +936,14 @@ def build_parser():
     common(s)
     s.add_argument("--json", action="store_true", help="machine-readable output on stdout")
     s.set_defaults(fn=cmd_status)
+
+    df = sub.add_parser("diff", help="what a deploy would change in the stack on the server, without changing anything")
+    df.add_argument("-C", "--dir", default=".", help="project folder (default: current)")
+    df.add_argument("-t", "--target",
+                    help="server configured with setup (default: PORTAINER_URL or the default server)")
+    df.add_argument("--env-override", action="store_true", help="compare as deploy --env-override would")
+    df.add_argument("--json", action="store_true", help="machine-readable output on stdout")
+    df.set_defaults(fn=cmd_diff)
 
     u = sub.add_parser("ui", help="open the security reports in the browser (read-only, this machine only)")
     u.add_argument("-C", "--dir", default=".", help="project folder (default: current)")

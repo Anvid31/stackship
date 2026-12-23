@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import copy
+import difflib
 import os
 import re
 from pathlib import Path
@@ -15,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from . import __version__
+from .common import DeployError
 
 VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(:?[-?+][^}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)")
 
@@ -260,6 +262,26 @@ def dump_stack(stack: dict, cfg: dict) -> str:
               f"# Do not edit it in Portainer: it is replaced on every deploy. "
               f"Change the project's compose file or the stack variables instead.\n")
     return header + yaml.safe_dump(stack, sort_keys=False, allow_unicode=True, default_flow_style=False)
+
+
+def diff_stacks(content, stack: dict) -> dict:
+    """What changes between the stack file on the server (None: no stack yet) and `stack`."""
+    try:
+        old = yaml.safe_load(content or "") or {}
+    except yaml.YAMLError:
+        old = None
+    if not isinstance(old, dict) or not isinstance(old.get("services") or {}, dict):
+        raise DeployError("The stack file on the server is not a valid compose file.")
+    # sorted and without comments, so that only real changes show up
+    before, after = (yaml.safe_dump(s, allow_unicode=True, default_flow_style=False, width=1000).splitlines()
+                     if s else [] for s in (old, stack))
+    a, b = old.get("services") or {}, stack["services"]
+    return {
+        "text": "\n".join(difflib.unified_diff(before, after, "server", "local", lineterm="")),
+        "services": {"added": [s for s in b if s not in a], "removed": [s for s in a if s not in b],
+                     "changed": [s for s in b if s in a and a[s] != b[s]]},
+        "sections": sorted(k for k in {*old, *stack} - {"services"} if old.get(k) != stack.get(k)),
+    }
 
 
 def resolve_variables(cfg: dict, analysis: dict, server_env: dict, override: bool):

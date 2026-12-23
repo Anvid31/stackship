@@ -1,6 +1,6 @@
 ---
 name: stackship-local
-description: Set up and run stackship from a developer machine to deploy a docker-compose project to Portainer CE behind a local Trivy + OWASP ZAP security gate. Use when the user wants to deploy to Portainer from their computer, configure stackship, run stackship plan/scan/deploy/status/rollback, or fix a blocked deployment.
+description: Set up and run stackship from a developer machine to deploy a docker-compose project to Portainer CE behind a local Trivy + OWASP ZAP security gate. Use when the user wants to deploy to Portainer from their computer, configure stackship, run stackship plan/diff/scan/deploy/status/rollback, or fix a blocked deployment.
 ---
 
 # stackship — local mode
@@ -71,6 +71,7 @@ In the folder with the compose file:
 ```bash
 stackship init     # stackship.json with every default + .gitignore entries
 stackship plan     # what will be deployed; changes nothing (--json for you)
+stackship diff     # what changes against the stack on the server; changes nothing (--json for you)
 ```
 
 Act on the `plan` output (in JSON: `variables[].status` `missing` = `[X]`,

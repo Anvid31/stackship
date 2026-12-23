@@ -75,6 +75,7 @@ stackship              # all of the above, then deploy
 | Command | What it does |
 |---|---|
 | `stackship` | Full flow; the version is the git commit |
+| `stackship diff` | What a deploy would change in the stack on the server; changes nothing |
 | `stackship scan [--full]` | Local tests and security only; exit code 3 if something blocks. `--full` = ZAP active scan |
 | `stackship ui` | Browse the security reports of every scanned version in a local, read-only page |
 | `stackship --allow-vulns "reason"` | Deploy despite blocking findings; reason and author are recorded |

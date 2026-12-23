@@ -11,6 +11,7 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 | `stackship setup` | Interactive: adds a Portainer server (URL, TLS pinning, confirmation, API key) to `~/.stackship/config.json`. Run once per machine and server. | reads only |
 | `stackship init` | Creates `stackship.json` with every default and adds `.stackship/` and `.env.deploy` to `.gitignore`. Never overwrites. | no |
 | `stackship plan` | Shows what was detected (built/external images, ports, profiles, warnings), where each variable comes from, and the exact stack that would be sent. | no |
+| `stackship diff` | Compares the stack on the server with the one a deploy would send: a diff of the stack file, plus the names of the variables that are new, changed, missing, kept or unused. Variable values are never shown, but values written directly in the compose file are. Doesn't compare the code inside the images. | reads only |
 | `stackship scan` | Trivy (code) → build → Trivy (images) → local smoke test → ZAP. Writes the report. | no |
 | `stackship ui` | Opens a local page with the security reports of every scanned version. Read-only, served on `127.0.0.1` until Ctrl+C. | no |
 | `stackship` / `stackship deploy` | Everything in `scan`, then uploads the images and creates/updates the stack, checks it on the server and prunes old versions. | yes |
@@ -21,11 +22,12 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 
 Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 (server from `setup`), `-y/--yes` (skip the confirmation prompt).
+`diff` accepts `-C DIR` and `-t NAME`.
 `plan`, `scan`, `ui`, `init` accept `-C DIR`.
 
 | Flag | Commands | Meaning |
 |---|---|---|
-| `--json` | plan, status | One JSON object on stdout; the text output goes to stderr. See [JSON output](#json-output). |
+| `--json` | plan, diff, status | One JSON object on stdout; the text output goes to stderr. See [JSON output](#json-output). |
 | `--tag VERSION` | deploy, scan | Explicit version. Default: short git commit (`-dirty-<date>` if there are uncommitted changes). |
 | `--allow-vulns "REASON"` | deploy | Deploy despite blocking findings. Reason + author (git email or `GITHUB_ACTOR`) go to the report and to the stack's `DEPLOY_SCAN` variable. |
 | `--skip-security` | deploy | No Trivy or ZAP (recorded as `disabled`). |
@@ -36,7 +38,7 @@ Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 | `--port N` | ui | Local port. Default: any free port. |
 | `--no-open` | ui | Print the URL without opening a browser. |
 | `--auto-rollback` | deploy | If the new version is unhealthy on the server, go back automatically to the previous stack file, images and variables. |
-| `--env-override` | deploy | `.env.deploy` replaces variables already set on the server. |
+| `--env-override` | deploy, diff | `.env.deploy` replaces variables already set on the server (`diff` only shows the effect). |
 
 ## Servers
 
@@ -88,6 +90,12 @@ For scripts and AI agents. New keys may be added; existing ones don't change mea
   `profiles`, `ports`, `variables` (`name`, `source`, `status`: `ok` / `development` /
   `missing`), `warnings`, `errors`. Never includes variable values. Compose errors still
   exit `1`, with the details in `errors`. It doesn't include the generated stack.
+- `stackship diff --json`: `stack_name`, `target`, `exists`, `version` (on the server, or `null`),
+  `changes` (`true` if the stack file or its variables would change, or a variable is missing),
+  `services` (`added`, `removed`, `changed`), `sections` (other top-level keys that change, such
+  as `volumes`) and `variables`, lists of names: `new`, `changed`, `missing`, `kept` (`.env.deploy`
+  has another value, but the server's wins) and `unused`. Never includes values or the diff text.
+  The exit code is `0` with or without changes.
 - `stackship status --json`: `stack_name`, `target`, `exists` and, if it exists, `version`,
   `previous_version`, `security`, `containers` (`service`, `healthy`, `status`),
   `available_versions`.
