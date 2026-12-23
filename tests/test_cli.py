@@ -356,3 +356,58 @@ def test_compute_tag_dirty_and_clean_requirement(repo):
 def test_module_entry_point():
     r = subprocess.run([sys.executable, "-m", "stackship", "--version"], capture_output=True, text=True)
     assert r.returncode == 0 and __version__ in r.stdout
+
+
+def test_diff(repo, server, monkeypatch, capsys):
+    state, url = server
+    monkeypatch.setenv("PORTAINER_URL", url)
+    monkeypatch.setenv("PORTAINER_API_KEY", API_KEY)
+
+    def diff(*extra):
+        assert cli.main(["diff", "-C", str(repo), *extra]) == 0
+        return capsys.readouterr().out
+
+    data = json.loads(diff("--json"))
+    assert (data["exists"], data["changes"], data["version"]) == (False, True, None)
+    assert data["services"]["added"] == ["web", "cache", "migrate"]
+    assert data["variables"]["new"] == ["DATABASE_URL"]
+
+    v1 = head(repo)
+    state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
+    assert deploy(repo) == 0
+    capsys.readouterr()
+    data = json.loads(diff("--json"))
+    assert (data["exists"], data["changes"], data["version"]) == (True, False, v1)
+    assert not any(data["variables"].values())
+    assert "does not change" in diff()
+
+    state.stacks[1]["Env"].append({"name": "OLD_KEY", "value": "old-secret"})
+    (repo / ".env.deploy").write_text("DATABASE_URL=postgres://other/shop\nTOKEN=new-secret\n")
+    (repo / "docker-compose.yml").write_text(
+        "services:\n"
+        "  web:\n    build: .\n    environment:\n      DATABASE_URL: ${DATABASE_URL}\n"
+        "      TOKEN: ${TOKEN}\n      GONE: ${GONE}\n"
+        "  cache:\n    image: redis:8\n"
+        "  db:\n    image: postgres:17\n    volumes: [data:/var/lib/postgresql/data]\n"
+        "volumes:\n  data:\n")
+    state.calls.clear()
+    before = json.dumps(state.stacks)
+    out = diff("--json")
+    data = json.loads(out)
+    assert data["services"] == {"added": ["db"], "removed": ["migrate"], "changed": ["web", "cache"]}
+    assert data["sections"] == ["volumes"]
+    assert data["variables"] == {"new": ["TOKEN"], "changed": [], "missing": ["GONE"],
+                                 "kept": ["DATABASE_URL"], "unused": ["OLD_KEY"]}
+    text = diff()
+    assert "-    image: redis:7" in text and "+    image: redis:8" in text
+    for value in ("postgres://", "new-secret", "old-secret"):
+        assert value not in out + text
+
+    data = json.loads(diff("--json", "--env-override"))
+    assert (data["variables"]["changed"], data["variables"]["kept"]) == (["DATABASE_URL"], [])
+    assert {method for method, _ in state.calls} == {"GET"} and json.dumps(state.stacks) == before
+
+    for broken in ("services: [", "just text", "services: [a]"):
+        state.stacks[1]["file"] = broken
+        assert cli.main(["diff", "-C", str(repo)]) == 1
+        assert "not a valid compose file" in capsys.readouterr().err

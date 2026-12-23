@@ -83,7 +83,9 @@ jobs:
           v2=$(git rev-parse --short HEAD)
           docker tag "stackship-demo-web:$v1" "stackship-demo-web:$v2"
           running() { docker ps --format '{{.Image}}' | grep -x "stackship-demo-web:$1"; }
+          stackship diff --json | jq -e '.changes and .services.changed == ["web"]'
           stackship deploy --skip-local --skip-security
+          stackship diff --json | jq -e '.changes == false'
           running "$v2"
           [ "$(label)" -eq 1 ]
           stackship status | tee status.txt

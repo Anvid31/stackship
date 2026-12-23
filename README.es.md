@@ -52,11 +52,12 @@ que instalar Trivy ni ZAP: corren desde sus imágenes oficiales de Docker.
 stackship setup        # una vez por máquina: URL de Portainer, huella TLS, API key
 cd mi-proyecto
 stackship plan         # qué detectó y el stack exacto que enviaría; no toca nada
+stackship diff         # qué cambiaría un despliegue en el stack del servidor; no toca nada
 stackship scan         # build + smoke test + Trivy + ZAP, sin desplegar
-stackship ui           # informes de seguridad de cada versión en el navegador (solo lectura)
-stackship              # todo lo anterior y, si pasa, despliega
+stackship              # los mismos controles que scan y, si pasan, despliega
 stackship status       # versión actual y anterior, seguridad, contenedores
 stackship rollback     # vuelve a la versión anterior
+stackship ui           # informes de seguridad de cada versión en el navegador (solo lectura)
 ```
 
 Para revisar las zonas con inicio de sesión, entrega a ZAP una credencial de
@@ -80,7 +81,7 @@ configurar todo e interpretar los resultados. En Claude Code:
 /plugin install stackship@stackship
 ```
 
-Para agentes y scripts, `plan` y `status` aceptan `--json`, y cada escaneo genera un
+Para agentes y scripts, `plan`, `diff` y `status` aceptan `--json`, y cada escaneo genera un
 `summary.json`: [formatos](docs/CLI-CONTRACT.md#json-output).
 
 ## Licencia
