@@ -21,6 +21,7 @@ jobs:
         run: |
           v="$(python -c 'import re;print(re.search(r"__version__ = \"(.+?)\"", open("src/stackship/__init__.py").read())[1])')"
           [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} != package v$v"; exit 1; }
+          grep -qF "## [$v]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $v"; exit 1; }
       - run: pip install build && python -m build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -54,7 +55,11 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --verify-tag
+        # The changelog section goes first, followed by GitHub's list of pull requests
+        run: |
+          awk -v h="## [${GITHUB_REF_NAME#v}]" 'index($0, "## [") == 1 { f = index($0, h) == 1; next } f' \
+            CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --notes-file notes.md --generate-notes --verify-tag
       - name: Move major tag
         run: |
           major="${GITHUB_REF_NAME%%.*}"

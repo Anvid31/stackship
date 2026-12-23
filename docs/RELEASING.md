@@ -23,6 +23,7 @@
    `CHANGELOG.md`.
 4. `scripts/sync-skill-refs.sh && scripts/scrub-check.sh && pytest`
 5. `git tag vX.Y.Z && git push origin vX.Y.Z` — the workflow publishes to PyPI,
-   creates the GitHub release and moves `v1`.
+   creates the GitHub release (its notes start with the `CHANGELOG.md` section) and
+   moves `v1`.
 6. After `v1` exists: publish the action on the Marketplace (edit the release →
    *Publish this Action to the GitHub Marketplace*).
