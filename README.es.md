@@ -53,6 +53,7 @@ stackship setup        # una vez por máquina: URL de Portainer, huella TLS, API
 cd mi-proyecto
 stackship plan         # qué detectó y el stack exacto que enviaría; no toca nada
 stackship scan         # build + smoke test + Trivy + ZAP, sin desplegar
+stackship ui           # informes de seguridad de cada versión en el navegador (solo lectura)
 stackship              # todo lo anterior y, si pasa, despliega
 stackship status       # versión actual y anterior, seguridad, contenedores
 stackship rollback     # vuelve a la versión anterior

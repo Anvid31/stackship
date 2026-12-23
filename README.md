@@ -76,6 +76,7 @@ stackship              # all of the above, then deploy
 |---|---|
 | `stackship` | Full flow; the version is the git commit |
 | `stackship scan [--full]` | Local tests and security only; exit code 3 if something blocks. `--full` = ZAP active scan |
+| `stackship ui` | Browse the security reports of every scanned version in a local, read-only page |
 | `stackship --allow-vulns "reason"` | Deploy despite blocking findings; reason and author are recorded |
 | `stackship --auto-rollback` | If the new version is unhealthy on the server, go back automatically |
 | `stackship -t production` | Deploy to another configured server |
@@ -159,7 +160,9 @@ CVE-2023-0001
 ```
 
 **Reports**: `.stackship/reports/<version>/summary.html` (and `summary.json`) plus the raw Trivy JSON and
-ZAP HTML/JSON. The last 20 versions are kept.
+ZAP HTML/JSON. The last 20 versions are kept. `stackship ui` shows them all in the browser;
+on a remote machine use `stackship ui --no-open --port 8123` and an SSH tunnel
+(`ssh -L 8123:127.0.0.1:8123 HOST`).
 
 Good to know:
 

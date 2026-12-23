@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Added
+- `stackship ui`: a local, read-only page with the security reports of every scanned version.
+
 ### Fixed
 - `rollback` and `--auto-rollback` restore the stack file of the version they go back to, not
   only its images. Replaced stack files are kept in the stack's `DEPLOY_HISTORY` variable.

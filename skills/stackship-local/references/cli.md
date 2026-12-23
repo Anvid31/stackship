@@ -12,6 +12,7 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 | `stackship init` | Creates `stackship.json` with every default and adds `.stackship/` and `.env.deploy` to `.gitignore`. Never overwrites. | no |
 | `stackship plan` | Shows what was detected (built/external images, ports, profiles, warnings), where each variable comes from, and the exact stack that would be sent. | no |
 | `stackship scan` | Trivy (code) → build → Trivy (images) → local smoke test → ZAP. Writes the report. | no |
+| `stackship ui` | Opens a local page with the security reports of every scanned version. Read-only, served on `127.0.0.1` until Ctrl+C. | no |
 | `stackship` / `stackship deploy` | Everything in `scan`, then uploads the images and creates/updates the stack, checks it on the server and prunes old versions. | yes |
 | `stackship status` | Current and previous version, security result, containers, versions available on the server. | reads only |
 | `stackship rollback [VERSION]` | Redeploys the previous version (or `VERSION`) with its own stack file, without uploading anything. Variables keep their current values. | yes |
@@ -20,7 +21,7 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 
 Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 (server from `setup`), `-y/--yes` (skip the confirmation prompt).
-`plan`, `scan`, `init` accept `-C DIR`.
+`plan`, `scan`, `ui`, `init` accept `-C DIR`.
 
 | Flag | Commands | Meaning |
 |---|---|---|
@@ -32,6 +33,8 @@ Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 | `--full` | deploy, scan | ZAP active scan instead of baseline. |
 | `--skip-local` | deploy | Don't build or start locally (Trivy still runs; ZAP can't). |
 | `--keep-local` | deploy, scan | Leave the local containers running. |
+| `--port N` | ui | Local port. Default: any free port. |
+| `--no-open` | ui | Print the URL without opening a browser. |
 | `--auto-rollback` | deploy | If the new version is unhealthy on the server, go back automatically to the previous stack file, images and variables. |
 | `--env-override` | deploy | `.env.deploy` replaces variables already set on the server. |
 

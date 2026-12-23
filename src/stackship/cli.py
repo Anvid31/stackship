@@ -36,7 +36,7 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__
+from . import __version__, ui
 from .common import DeployError, info, run, step, warn
 from .compose import LOCAL_ORIGIN, analyse_deployed, dump_stack, generate_stack, resolve_variables, slug
 from .portainer import Portainer, env_dict, env_list, normalize_fingerprint, tls_fingerprint
@@ -748,6 +748,10 @@ def cmd_status(args):
     return 0
 
 
+def cmd_ui(args):
+    return ui.serve(args.dir, args.port, not args.no_open)
+
+
 def cmd_setup(args):
     data = read_global()
     print(f"Configuration in {GLOBAL_CFG}")
@@ -877,6 +881,12 @@ def build_parser():
     common(s)
     s.add_argument("--json", action="store_true", help="machine-readable output on stdout")
     s.set_defaults(fn=cmd_status)
+
+    u = sub.add_parser("ui", help="open the security reports in the browser (read-only, this machine only)")
+    u.add_argument("-C", "--dir", default=".", help="project folder (default: current)")
+    u.add_argument("--port", type=int, default=0, help="local port (default: any free port)")
+    u.add_argument("--no-open", action="store_true", help="only print the URL")
+    u.set_defaults(fn=cmd_ui)
 
     sub.add_parser("setup", help="configure Portainer servers").set_defaults(fn=cmd_setup)
     i = sub.add_parser("init", help="create stackship.json in the project")
