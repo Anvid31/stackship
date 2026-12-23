@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- `rollback` and `--auto-rollback` restore the stack file of the version they go back to, not
+  only its images. Replaced stack files are kept in the stack's `DEPLOY_HISTORY` variable.
+  `--auto-rollback` also restores the variables; `rollback` keeps the current ones.
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

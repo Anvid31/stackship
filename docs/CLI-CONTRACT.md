@@ -14,7 +14,7 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 | `stackship scan` | Trivy (code) → build → Trivy (images) → local smoke test → ZAP. Writes the report. | no |
 | `stackship` / `stackship deploy` | Everything in `scan`, then uploads the images and creates/updates the stack, checks it on the server and prunes old versions. | yes |
 | `stackship status` | Current and previous version, security result, containers, versions available on the server. | reads only |
-| `stackship rollback [VERSION]` | Redeploys the previous version (or `VERSION`) without uploading anything. | yes |
+| `stackship rollback [VERSION]` | Redeploys the previous version (or `VERSION`) with its own stack file, without uploading anything. Variables keep their current values. | yes |
 
 ## Flags
 
@@ -32,7 +32,7 @@ Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 | `--full` | deploy, scan | ZAP active scan instead of baseline. |
 | `--skip-local` | deploy | Don't build or start locally (Trivy still runs; ZAP can't). |
 | `--keep-local` | deploy, scan | Leave the local containers running. |
-| `--auto-rollback` | deploy | If the new version is unhealthy on the server, go back automatically. |
+| `--auto-rollback` | deploy | If the new version is unhealthy on the server, go back automatically to the previous stack file, images and variables. |
 | `--env-override` | deploy | `.env.deploy` replaces variables already set on the server. |
 
 ## Servers

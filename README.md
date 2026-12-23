@@ -183,7 +183,8 @@ Good to know:
 
 - `build:` → image `<stack>-<service>:${DEPLOY_TAG}`; `DEPLOY_TAG` and
   `DEPLOY_PREV_TAG` live in the stack's variables, which is what makes rollback
-  instant.
+  instant. `DEPLOY_HISTORY` keeps the stack file of the replaced versions (compressed),
+  so a rollback also undoes compose changes. It doesn't undo database migrations.
 - `env_file:` → stack variables. Values: **server** (already in Portainer) →
   `.env.deploy` → local values (warned; refused on servers with confirmation).
 - Relative folder bind mounts → named volumes (`bind_mounts: volume | keep | error`).
