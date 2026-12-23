@@ -136,6 +136,89 @@ def test_unhealthy_server_returns_2_and_auto_rollback(repo, server, monkeypatch)
     assert env["DEPLOY_TAG"] == v1
 
 
+def commit_all(base, message):
+    git(base, "add", ".")
+    git(base, "-c", "user.email=dev@example.com", "-c", "user.name=Dev", "commit", "-qm", message)
+
+
+def server_env(state):
+    return {e["name"]: e["value"] for e in state.stacks[1]["Env"]}
+
+
+@pytest.fixture
+def two_versions(repo, server, monkeypatch):
+    """v1 is deployed; v2, committed but not deployed, changes a command and adds a built service."""
+    state, url = server
+    monkeypatch.setenv("PORTAINER_URL", url)
+    monkeypatch.setenv("PORTAINER_API_KEY", API_KEY)
+    monkeypatch.setitem(cli.PROJECT_DEFAULTS, "health_timeout", 1)
+    v1 = head(repo)
+    state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
+    assert deploy(repo) == 0
+    compose = repo / "docker-compose.yml"
+    compose.write_text(compose.read_text() + "    command: migrate --v2\n  worker:\n    build: .\n")
+    commit_all(repo, "v2")
+    v2 = head(repo)
+    state.pending_images = [f"shop-{s}:{v2}" for s in ("web", "migrate", "worker")]
+    return repo, state, v1, v2
+
+
+def test_rollback_restores_the_stack_file_of_that_version(two_versions):
+    repo, state, v1, v2 = two_versions
+    file_v1 = state.stacks[1]["file"]
+    assert deploy(repo) == 0
+    file_v2 = state.stacks[1]["file"]
+    assert "worker" in file_v2 and "worker" not in file_v1
+
+    # shop-worker:v1 never existed: only the images of the v1 stack matter
+    assert cli.main(["rollback", "-C", str(repo)]) == 0
+    assert (state.stacks[1]["file"], server_env(state)["DEPLOY_TAG"]) == (file_v1, v1)
+    # and forward again
+    assert cli.main(["rollback", "-C", str(repo), v2]) == 0
+    assert (state.stacks[1]["file"], server_env(state)["DEPLOY_TAG"]) == (file_v2, v2)
+
+
+def test_auto_rollback_restores_stack_file_and_variables(two_versions):
+    repo, state, _v1, _v2 = two_versions
+    file_v1, env_v1 = state.stacks[1]["file"], server_env(state)
+    (repo / ".env.deploy").write_text("DATABASE_URL=postgres://wrong/shop\n")
+    state.unhealthy = {"worker"}
+    assert deploy(repo, "--env-override", "--auto-rollback") == 2
+    assert state.stacks[1]["file"] == file_v1
+    assert server_env(state) == env_v1
+
+
+def test_rollback_without_recorded_stack_file(two_versions, capsys):
+    """Stacks deployed by an older stackship have no DEPLOY_HISTORY; a hand-edited one may be damaged."""
+    repo, state, v1, _v2 = two_versions
+    assert deploy(repo) == 0
+    state.images.add(f"shop-worker:{v1}")
+    for e in state.stacks[1]["Env"]:
+        if e["name"] == "DEPLOY_HISTORY":
+            e["value"] = "damaged"
+    assert cli.main(["rollback", "-C", str(repo)]) == 0
+    captured = capsys.readouterr()
+    assert "was not recorded" in captured.out + captured.err
+    assert server_env(state)["DEPLOY_TAG"] == v1
+
+
+def test_rollback_stops_if_a_variable_is_gone(two_versions, capsys):
+    repo, state, _v1, v2 = two_versions
+    assert deploy(repo) == 0
+    state.stacks[1]["Env"] = [e for e in state.stacks[1]["Env"] if e["name"] != "DATABASE_URL"]
+    assert cli.main(["rollback", "-C", str(repo)]) == 1
+    assert "DATABASE_URL" in capsys.readouterr().err
+    assert server_env(state)["DEPLOY_TAG"] == v2
+
+
+def test_history_is_bounded():
+    history = {f"v{i}": f"file {i}" for i in range(9)}
+    assert list(cli.read_history({"DEPLOY_HISTORY": cli.pack_history(history, 3)})) == ["v6", "v7", "v8"]
+    big = {"old": os.urandom(60_000).hex(), "new": os.urandom(30_000).hex()}
+    value = cli.pack_history(big, 5)
+    assert len(value) <= 100_000 and list(cli.read_history({"DEPLOY_HISTORY": value})) == ["new"]
+
+
 def test_failed_background_deployment_is_not_reported_as_done(repo, server, monkeypatch, capsys):
     """Recent Portainer versions (seen in 2.45) answer 200 and deploy later; the old containers look healthy meanwhile."""
     state, url = server
@@ -145,8 +228,8 @@ def test_failed_background_deployment_is_not_reported_as_done(repo, server, monk
     v1 = head(repo)
     state.pending_images = [f"shop-web:{v1}", f"shop-migrate:{v1}"]
     assert deploy(repo) == 0
-    # lookup before deploying, deploying, failed | lookup before the rollback, deploying, active
-    state.deploy_statuses = [1, 3, 4, 4, 3, 1]
+    # lookup before deploying, deploying, failed | rollback: deploying, active
+    state.deploy_statuses = [1, 3, 4, 3, 1]
     assert deploy(repo, "--tag", "broken", "--auto-rollback") == 2
     assert "port is already allocated" in capsys.readouterr().out
     assert state.deploy_statuses == []
