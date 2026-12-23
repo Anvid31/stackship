@@ -54,6 +54,7 @@ cd mi-proyecto
 stackship plan         # qué detectó y el stack exacto que enviaría; no toca nada
 stackship diff         # qué cambiaría un despliegue en el stack del servidor; no toca nada
 stackship scan         # build + smoke test + Trivy + ZAP, sin desplegar
+stackship scan --url https://app.example.com   # escaneo pasivo con ZAP de una app ya publicada
 stackship              # los mismos controles que scan y, si pasan, despliega
 stackship status       # versión actual y anterior, seguridad, contenedores
 stackship logs         # últimas líneas de los contenedores en el servidor (-n = líneas)
@@ -66,6 +67,11 @@ prueba de tu app **local**: `STACKSHIP_ZAP_AUTH="Bearer <token>" stackship scan`
 (con cookie de sesión, agrega `STACKSHIP_ZAP_AUTH_HEADER=Cookie`). No hay flujo de
 login: usa un token que dure todo el escaneo y confirma en el informe que aparecen
 las URL protegidas, porque un token vencido no hace fallar el escaneo.
+
+`scan --url` no ataca, pero sí sigue enlaces: usa una cuenta de prueba con pocos permisos.
+Su credencial va en `STACKSHIP_ZAP_URL_AUTH`; la local nunca se envía a la app publicada.
+Con `--full` envía ataques reales que pueden modificar datos, y antes pide escribir el
+dominio. Escanea solo aplicaciones que estés autorizado a probar.
 
 En GitHub Actions: `uses: Anvid31/stackship@v1` (ver [ejemplos](examples/workflows/)).
 Los comandos, las opciones, la política de seguridad y las excepciones justificadas

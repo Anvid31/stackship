@@ -23,5 +23,7 @@ Only the latest minor release receives security fixes.
 - Scanner images are pinned to explicit versions (never `latest`); third-party
   GitHub Actions are pinned by commit SHA in releases.
 - If a scanner cannot run, the deploy is blocked: unverified means not deployed.
+- A published app (`scan --url`) is only attacked with `--full` and after typing its
+  domain, and never receives the credential of the local app.
 - Overriding the security gate (`--allow-vulns`) requires a reason, which is
   recorded with the deployed version.

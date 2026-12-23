@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ### Added
 - `stackship logs [SERVICE...]`: recent logs of the stack's containers on the server.
+- `stackship scan --url URL`: passive ZAP scan of a published app, with its own credential
+  (`STACKSHIP_ZAP_URL_AUTH`). `--full` attacks it, after typing the domain.
 
 ## [1.3.0] - 2026-12-23
 
