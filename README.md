@@ -68,8 +68,9 @@ stackship setup        # once per machine: Portainer URL, TLS pinning, API key
 cd my-project
 stackship init         # optional: stackship.json with every default
 stackship plan         # what was detected and the exact stack it would send
+stackship diff         # what a deploy would change in the stack on the server
 stackship scan         # build + smoke test + Trivy + ZAP, no deploy
-stackship              # all of the above, then deploy
+stackship              # the same checks as scan, then deploy
 ```
 
 | Command | What it does |
@@ -125,7 +126,7 @@ Two skills let an AI coding agent set everything up and interpret the results:
 Other agents that read `SKILL.md` folders: the installer copies them to
 `~/.claude/skills` (change it with `--skills-dir`).
 
-For agents and scripts, `plan` and `status` accept `--json`, and every scan writes a
+For agents and scripts, `plan`, `diff` and `status` accept `--json`, and every scan writes a
 `summary.json`: [formats](docs/CLI-CONTRACT.md#json-output).
 
 ## Security
