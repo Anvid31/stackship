@@ -225,6 +225,15 @@ def generate_stack(cfg: dict, tag_var: str = "${DEPLOY_TAG}") -> dict:
     }
 
 
+def analyse_deployed(cfg: dict, content: str) -> dict:
+    """Same analysis as generate_stack, for a stack file that stackship already generated."""
+    analysis = generate_stack({**cfg, "compose": yaml.safe_load(content), "skip_services": []})
+    suffix = ":${DEPLOY_TAG}"
+    analysis["built"] = {n: image[:-len(suffix)] for n, image in analysis["external"].items()
+                         if image.endswith(suffix)}
+    return analysis
+
+
 def convert_bind(cfg, service, src, dst, base, new, warnings, errors):
     policy = cfg["bind_mounts"]
     if policy == "keep":
