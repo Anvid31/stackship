@@ -16,18 +16,20 @@ This is the public interface that the **skills**, the **GitHub Action** and the
 | `stackship ui` | Opens a local page with the security reports of every scanned version. Read-only, served on `127.0.0.1` until Ctrl+C. | no |
 | `stackship` / `stackship deploy` | Everything in `scan`, then uploads the images and creates/updates the stack, checks it on the server and prunes old versions. | yes |
 | `stackship status` | Current and previous version, security result, containers, versions available on the server. | reads only |
+| `stackship logs [SERVICE...]` | Last lines (100 by default) of each container of the stack, or only of the given services, including stopped containers. Doesn't follow new output. Prints what the app wrote, unfiltered: it may contain secrets. Exits `1` if the stack or a service doesn't exist, or if any log can't be read. | reads only |
 | `stackship rollback [VERSION]` | Redeploys the previous version (or `VERSION`) with its own stack file, without uploading anything. Variables keep their current values. | yes |
 
 ## Flags
 
 Common to `deploy`, `status`, `rollback`: `-C DIR` (project folder), `-t NAME`
 (server from `setup`), `-y/--yes` (skip the confirmation prompt).
-`diff` accepts `-C DIR` and `-t NAME`.
+`diff` and `logs` accept `-C DIR` and `-t NAME`.
 `plan`, `scan`, `ui`, `init` accept `-C DIR`.
 
 | Flag | Commands | Meaning |
 |---|---|---|
 | `--json` | plan, diff, status | One JSON object on stdout; the text output goes to stderr. See [JSON output](#json-output). |
+| `-n N` / `--tail N` | logs | Lines per container. Default: 100. |
 | `--tag VERSION` | deploy, scan | Explicit version. Default: short git commit (`-dirty-<date>` if there are uncommitted changes). |
 | `--allow-vulns "REASON"` | deploy | Deploy despite blocking findings. Reason + author (git email or `GITHUB_ACTOR`) go to the report and to the stack's `DEPLOY_SCAN` variable. |
 | `--skip-security` | deploy | No Trivy or ZAP (recorded as `disabled`). |

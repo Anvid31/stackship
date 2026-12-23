@@ -83,6 +83,7 @@ stackship              # the same checks as scan, then deploy
 | `stackship --auto-rollback` | If the new version is unhealthy on the server, go back automatically |
 | `stackship -t production` | Deploy to another configured server |
 | `stackship status` | Current/previous version, security result, containers, versions on the server |
+| `stackship logs [service...]` | Recent logs of the stack's containers on the server (`-n` = lines per container) |
 | `stackship rollback [version]` | Back to the previous (or a given) version, without uploading anything |
 
 Full reference: [docs/CLI-CONTRACT.md](docs/CLI-CONTRACT.md).

@@ -90,6 +90,8 @@ jobs:
           [ "$(label)" -eq 1 ]
           stackship status | tee status.txt
           grep -q "previous version" status.txt
+          stackship logs cache -n 20 | tee logs.txt
+          grep -q "Ready to accept connections" logs.txt
           stackship rollback
           running "$v1"
           [ "$(label)" -eq 0 ]

@@ -758,6 +758,36 @@ def cmd_status(args):
     return 0
 
 
+def cmd_logs(args):
+    cfg = load_project(Path(args.dir).resolve())
+    target = resolve_target(read_global(), args.target or cfg["target"])
+    pt = Portainer(target)
+    pt.connect()
+    if not pt.stack(cfg["stack_name"]):
+        raise DeployError(f"The stack '{cfg['stack_name']}' does not exist on '{target['name']}'.")
+    found = [(c.get("Labels", {}).get("com.docker.compose.service") or c["Id"][:12], c)
+             for c in pt.containers(cfg["stack_name"])]
+    names = sorted({n for n, _ in found})
+    unknown = [s for s in args.services if s not in names]
+    if unknown:
+        raise DeployError(f"No containers on the server for: {', '.join(unknown)}. "
+                          f"Available: {', '.join(names) or '-'}")
+    step(f"'{cfg['stack_name']}' on '{target['name']}': last {args.tail} lines per container")
+    if not found:
+        info("The stack has no containers.")
+    failed = False
+    for n, c in sorted(found, key=lambda item: item[0]):
+        if args.services and n not in args.services:
+            continue
+        print(f"\n---- {n}: {c.get('Status')} ----")
+        try:
+            print(pt.logs(c["Id"], args.tail).rstrip() or "(no output)")
+        except DeployError as e:  # e.g. a logging driver that can't be read: still show the others
+            print(f"(could not read them: {e})")
+            failed = True
+    return 1 if failed else 0
+
+
 def cmd_diff(args):
     cfg = load_project(Path(args.dir).resolve())
     target = resolve_target(read_global(), args.target or cfg["target"])
@@ -884,6 +914,13 @@ def cmd_init(args):
     return 0
 
 
+def positive_int(value):
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return n
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="stackship", description="Deploy docker-compose projects to Portainer CE.")
     ap.add_argument("--version", action="version", version=f"stackship {__version__}")
@@ -936,6 +973,15 @@ def build_parser():
     common(s)
     s.add_argument("--json", action="store_true", help="machine-readable output on stdout")
     s.set_defaults(fn=cmd_status)
+
+    lg = sub.add_parser("logs", help="recent logs of the stack's containers on the server")
+    lg.add_argument("services", nargs="*", metavar="SERVICE", help="only these services (default: all)")
+    lg.add_argument("-C", "--dir", default=".", help="project folder (default: current)")
+    lg.add_argument("-t", "--target",
+                    help="server configured with setup (default: PORTAINER_URL or the default server)")
+    lg.add_argument("-n", "--tail", type=positive_int, default=100, metavar="N",
+                    help="lines per container (default: 100)")
+    lg.set_defaults(fn=cmd_logs)
 
     df = sub.add_parser("diff", help="what a deploy would change in the stack on the server, without changing anything")
     df.add_argument("-C", "--dir", default=".", help="project folder (default: current)")
