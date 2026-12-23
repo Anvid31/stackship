@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-23
 
 ### Added
 - `stackship diff`: what a deploy would change in the stack on the server, with `--json`.
