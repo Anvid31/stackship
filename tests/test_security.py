@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -6,9 +7,9 @@ from stackship import security
 from stackship.security import SEC_DEFAULTS, Scan, read_zap_rules, security_config
 
 
-def test_trivy_image_is_pinned():
-    image = SEC_DEFAULTS["trivy_image"]
-    assert ":" in image and not image.endswith(":latest")
+@pytest.mark.parametrize("key", ["trivy_image", "zap_image"])
+def test_scanner_images_are_pinned(key):
+    assert re.fullmatch(r"[\w./-]+:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", SEC_DEFAULTS[key])
 
 
 def test_security_config_validation():

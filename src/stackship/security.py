@@ -41,7 +41,7 @@ SEC_DEFAULTS = {
     "skip_paths": ["**/node_modules", "**/.venv", "**/venv", "**/__pycache__", ".git"],
     # ZAP
     "zap": True,
-    "zap_image": "ghcr.io/zaproxy/zaproxy:stable",
+    "zap_image": "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c",
     "zap_fail_on": "high",                      # high | medium | low | none
     "zap_mode": "baseline",                     # baseline (passive) | full (active)
     "zap_minutes": 1,                           # spider minutes
