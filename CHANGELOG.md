@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.4.1] - 2026-12-24
 
 ### Changed
 - The GitHub Action uses `setup-python` v7 and `upload-artifact` v7, which run on Node.js 24.
