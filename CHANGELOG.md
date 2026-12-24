@@ -3,6 +3,16 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The GitHub Action uses `setup-python` v7 and `upload-artifact` v7, which run on Node.js 24.
+  Self-hosted runners need version 2.327.1 or later.
+
+### Fixed
+- The ZAP image is pinned to 2.17.1 by digest instead of the moving `stable` tag, as
+  `SECURITY.md` promises. Override it with `zap_image` in `stackship.json`.
+
 ## [1.4.0] - 2026-12-23
 
 ### Added
